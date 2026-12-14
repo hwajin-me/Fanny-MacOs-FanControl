@@ -1,8 +1,14 @@
 import SwiftUI
 import Charts
 
-struct TempHistoryChartView: View {
-    private let summaryLabelWidth: CGFloat = 48
+struct TempHistoryChartView: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.history == rhs.history }
+
+    /// Read in `body`, so that the chart follows a change between light and dark although
+    /// its history, the only value compared above, is still the same.
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let summaryLabelWidth: CGFloat = 52
 
     enum ChartSeries: Hashable {
         case sensor(TriggerRule.SensorType)
@@ -40,7 +46,6 @@ struct TempHistoryChartView: View {
     }
 
     let history: [TempRecord]
-    let compactLayout: Bool
 
     @State private var hoveredTime: Date? = nil
     @AppStorage("temperatureHistoryDisplayWindow") private var timeWindowRawValue = TimeWindow.twoHours.rawValue
@@ -68,49 +73,31 @@ struct TempHistoryChartView: View {
         return sensors
     }
 
-    private var timeFormatter: DateFormatter {
+    // Creating a formatter is slow, and one is needed for every movement of the pointer.
+    private static let timeFormatter = formatter("HH:mm")
+    private static let dayTimeFormatter = formatter("MMM d HH:mm")
+
+    private static func formatter(_ template: String) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate(
-            selectedTimeWindow == .twentyFourHours ? "MMM d HH:mm" : "HH:mm"
-        )
+        formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter
     }
 
-    private func sensorName(_ sensor: TriggerRule.SensorType) -> String {
-        switch sensor {
-        case .cpu: return L10n.text("CPU")
-        case .gpu: return L10n.text("GPU")
-        case .battery: return L10n.text("Battery")
-        }
-    }
-
-    private func sensorColor(_ sensor: TriggerRule.SensorType) -> Color {
-        switch sensor {
-        case .cpu: return .orange
-        case .gpu: return .purple
-        case .battery: return .green
-        }
-    }
-
-    private func sensorIcon(_ sensor: TriggerRule.SensorType) -> String {
-        switch sensor {
-        case .cpu: return "cpu"
-        case .gpu: return "gauge.with.needle"
-        case .battery: return "battery.100.bolt"
-        }
+    private func timeText(_ time: Date) -> String {
+        (selectedTimeWindow == .twentyFourHours ? Self.dayTimeFormatter : Self.timeFormatter).string(from: time)
     }
 
     private func seriesName(_ series: ChartSeries) -> String {
         switch series {
-        case .sensor(let sensor): return sensorName(sensor)
+        case .sensor(let sensor): return sensor.displayName
         case .fanTarget: return L10n.text("Fan target")
         }
     }
 
     private func seriesColor(_ series: ChartSeries) -> Color {
         switch series {
-        case .sensor(let sensor): return sensorColor(sensor)
-        case .fanTarget: return .cyan
+        case .sensor(let sensor): return sensor.color
+        case .fanTarget: return .blue
         }
     }
 
@@ -173,6 +160,7 @@ struct TempHistoryChartView: View {
     }
 
     var body: some View {
+        let _ = colorScheme
         // The graph is a rolling window ending at the present moment, rather
         // than a calendar-day view beginning at midnight.
         let now = Date()
@@ -204,14 +192,8 @@ struct TempHistoryChartView: View {
 
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                HStack(spacing: 8) {
-                    Image(systemName: "chart.xyaxis.line")
-                        .foregroundColor(.cyan)
-                        .font(.system(size: 14, weight: .bold))
-                    Text("Temperature & fan target history")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-                }
+                Text("Temperature & fan target history")
+                    .font(.headline)
 
                 Spacer()
 
@@ -222,7 +204,7 @@ struct TempHistoryChartView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: 112)
+                .fixedSize()
                 .help(L10n.text("Choose the rolling time range shown in the graph"))
             }
 
@@ -252,9 +234,11 @@ struct TempHistoryChartView: View {
                 )
             } else {
                 HStack(spacing: 10) {
-                    Text(hoveredTime == nil ? L10n.text("Now") : timeFormatter.string(from: hoveredTime!))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.gray)
+                    Text(verbatim: hoveredTime.map(timeText) ?? L10n.text("Now"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .frame(width: summaryLabelWidth, alignment: .leading)
 
                     inspectionColumn(for: .sensor(.cpu), in: inspectionPoints)
@@ -264,13 +248,13 @@ struct TempHistoryChartView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(Color.white.opacity(0.06))
+                .background(Color.primary.opacity(0.06))
                 .cornerRadius(6)
 
                 HStack(spacing: 10) {
                     Text("Range")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.gray)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
                         .frame(width: summaryLabelWidth, alignment: .leading)
                     periodRangeColumn(for: .sensor(.cpu), points: pointsBySeries[.sensor(.cpu)])
                     periodRangeColumn(for: .sensor(.gpu), points: pointsBySeries[.sensor(.gpu)])
@@ -279,12 +263,12 @@ struct TempHistoryChartView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color.white.opacity(0.035))
+                .background(Color.primary.opacity(0.035))
                 .cornerRadius(6)
 
                 Text("Shared scale: temperature in °C; blue fan target in % (limited to 100%).")
-                    .font(.system(size: 9))
-                    .foregroundColor(.gray)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
 
                 Chart {
                     ForEach(selectedSensors, id: \.self) { sensor in
@@ -294,7 +278,7 @@ struct TempHistoryChartView: View {
                                 y: .value("Temperature", point.value),
                                 series: .value("Sensor", sensor.rawValue)
                             )
-                            .foregroundStyle(sensorColor(sensor))
+                            .foregroundStyle(sensor.color)
                             .interpolationMethod(.monotone)
                         }
                     }
@@ -306,7 +290,7 @@ struct TempHistoryChartView: View {
                                 y: .value("Fan target", point.value),
                                 series: .value("Series", "Fan target")
                             )
-                            .foregroundStyle(Color.cyan)
+                            .foregroundStyle(Color.blue)
                             .lineStyle(StrokeStyle(lineWidth: 2.2))
                             .interpolationMethod(.stepCenter)
                         }
@@ -314,7 +298,7 @@ struct TempHistoryChartView: View {
 
                     if let hoveredTime {
                         RuleMark(x: .value("Hover Time", hoveredTime))
-                            .foregroundStyle(Color.white.opacity(0.25))
+                            .foregroundStyle(Color.primary.opacity(0.25))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
 
                         ForEach(hoverPoints) { point in
@@ -332,12 +316,12 @@ struct TempHistoryChartView: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.8))
-                            .foregroundStyle(Color.white.opacity(0.14))
+                            .foregroundStyle(Color.primary.opacity(0.14))
                         AxisTick(stroke: StrokeStyle(lineWidth: 0.8))
-                            .foregroundStyle(Color.white.opacity(0.18))
+                            .foregroundStyle(Color.primary.opacity(0.18))
                         AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-                            .foregroundStyle(Color.gray)
-                            .font(.system(size: 9))
+                            .foregroundStyle(Color.secondary)
+                            .font(.system(size: 10))
                     }
                 }
                 .chartYAxis {
@@ -346,14 +330,14 @@ struct TempHistoryChartView: View {
                             let roundedTemperature = Int(temperature.rounded())
                             let isMajor = roundedTemperature.isMultiple(of: 10)
                             AxisGridLine(stroke: StrokeStyle(lineWidth: isMajor ? 0.9 : 0.4))
-                                .foregroundStyle(Color.white.opacity(isMajor ? 0.18 : 0.08))
+                                .foregroundStyle(Color.primary.opacity(isMajor ? 0.18 : 0.08))
                             if isMajor {
                                 AxisTick(stroke: StrokeStyle(lineWidth: 0.9))
-                                    .foregroundStyle(Color.white.opacity(0.22))
+                                    .foregroundStyle(Color.primary.opacity(0.22))
                             AxisValueLabel {
                                 Text(String(format: "%.0f", temperature))
-                                        .foregroundColor(.gray)
-                                        .font(.system(size: 9))
+                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 10))
                                 }
                             }
                         }
@@ -383,16 +367,10 @@ struct TempHistoryChartView: View {
                             }
                     }
                 }
-                .frame(height: compactLayout ? 160 : 240)
+                .frame(height: 240)
             }
         }
-        .padding(compactLayout ? 12 : 16)
-        .background(Color.white.opacity(0.02))
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.white.opacity(0.05), lineWidth: 1)
-        )
+        .card()
         .onChange(of: displayedSeries) { _ in
             hoveredTime = nil
         }
@@ -403,58 +381,66 @@ struct TempHistoryChartView: View {
 
     private func sensorToggle(_ sensor: TriggerRule.SensorType, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
-            Label(sensorName(sensor), systemImage: sensorIcon(sensor))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(sensorColor(sensor))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            seriesLabel(sensor.displayName, icon: sensor.icon, color: sensor.color)
         }
         .toggleStyle(CheckboxToggleStyle())
-        .help(L10n.format("Show %@ temperature in the graph", sensorName(sensor)))
+        .help(L10n.format("Show %@ temperature in the graph", sensor.displayName))
     }
 
     private var fanTargetToggle: some View {
         Toggle(isOn: $showFanTargetHistory) {
-            Label("Fan target", systemImage: "fanblades")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.cyan)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            seriesLabel(L10n.text("Fan target"), icon: "fanblades", color: .blue)
         }
         .toggleStyle(CheckboxToggleStyle())
         .help(L10n.text("Show the highest requested fan speed as a percentage"))
+    }
+
+    /// Only the icon is coloured: small text in these colours is hard to read on a light
+    /// background.
+    private func seriesLabel(_ title: String, icon: String, color: Color) -> some View {
+        // Tighter than a `Label`, which would truncate the longer names in a narrow window.
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            Text(verbatim: title)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
     }
 
     private func emptyState(icon: String, message: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 18))
-                .foregroundColor(.gray.opacity(0.5))
+                .foregroundColor(.secondary)
             Text(L10n.text(message))
                 .font(.system(size: 12))
-                .foregroundColor(.gray)
+                .foregroundColor(.secondary)
         }
-        .frame(height: compactLayout ? 56 : 72)
+        .frame(height: 72)
         .frame(maxWidth: .infinity)
-        .background(Color.black.opacity(0.15))
-        .cornerRadius(8)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func inspectionValue(_ point: ChartPoint) -> some View {
-        HStack(spacing: 4) {
-            Text(seriesName(point.series))
-                .foregroundColor(seriesColor(point.series))
-            Text(
-                point.series == .fanTarget
-                    ? String(format: "%.1f%%", point.value)
-                    : String(format: "%.1f°C", point.value)
-            )
-            .fontWeight(.bold)
-            .foregroundColor(.white)
-        }
-        .font(.system(size: 10, weight: .medium))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        columnValue(
+            String(format: point.series == .fanTarget ? "%.1f%%" : "%.1f°C", point.value),
+            series: point.series
+        )
+    }
+
+    /// The checkboxes above already name the columns. Repeating the names here would
+    /// truncate the values in a narrow window, so they are only spoken.
+    private func columnValue(_ value: String, series: ChartSeries) -> some View {
+        Text(verbatim: value)
+            .font(.system(size: 11, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel(seriesName(series))
+            .accessibilityValue(value)
     }
 
     private func inspectionColumn(for series: ChartSeries, in points: [ChartPoint]) -> some View {
@@ -484,16 +470,7 @@ struct TempHistoryChartView: View {
         let maximum = points.map(\.value).max() ?? 0
         let unit = series == .fanTarget ? "%" : "°C"
 
-        return HStack(spacing: 4) {
-            Text(seriesName(series))
-                .foregroundColor(seriesColor(series))
-            Text(String(format: "%.1f–%.1f%@", minimum, maximum, unit))
-                .fontWeight(.semibold)
-                .foregroundColor(.white)
-        }
-        .font(.system(size: 9, weight: .medium))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        return columnValue(String(format: "%.1f–%.1f%@", minimum, maximum, unit), series: series)
     }
 
     private func updateHoveredTime(

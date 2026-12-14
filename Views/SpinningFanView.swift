@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QuartzCore
 import SwiftUI
 
@@ -10,18 +11,21 @@ import SwiftUI
 struct SpinningFanView: NSViewRepresentable {
     let currentSpeed: Double
     let maxSpeed: Double
+    let style: FanStyle
 
     func makeNSView(context: Context) -> FanAnimationView {
-        FanAnimationView(currentSpeed: currentSpeed, maxSpeed: maxSpeed)
+        FanAnimationView(currentSpeed: currentSpeed, maxSpeed: maxSpeed, style: style)
     }
 
     func updateNSView(_ view: FanAnimationView, context: Context) {
+        view.style = style
         view.update(currentSpeed: currentSpeed, maxSpeed: maxSpeed)
     }
 }
 
 final class FanAnimationView: NSView {
-    private let ringLayer = CAShapeLayer()
+    private let trackLayer = CAShapeLayer()
+    private let speedLayer = CAShapeLayer()
     private let fanLayer = CALayer()
     private let bladeGradientLayer = CAGradientLayer()
     private let bladeMaskLayer = CAShapeLayer()
@@ -29,10 +33,17 @@ final class FanAnimationView: NSView {
 
     private var currentSpeed: Double
     private var maxSpeed: Double
-    private var isAnimationPaused = false
-    private var notificationObservers: [NSObjectProtocol] = []
+    /// Turns per second of the running animation, or 0 while the fan stands still.
+    private var rotationRate = 0.0
+    var style: FanStyle {
+        didSet {
+            if style != oldValue { updatePaths(in: bounds) }
+        }
+    }
+    private var subscriptions: Set<AnyCancellable> = []
 
-    init(currentSpeed: Double, maxSpeed: Double) {
+    init(currentSpeed: Double, maxSpeed: Double, style: FanStyle) {
+        self.style = style
         self.currentSpeed = currentSpeed
         self.maxSpeed = maxSpeed
         super.init(frame: CGRect(x: 0, y: 0, width: 80, height: 80))
@@ -41,15 +52,11 @@ final class FanAnimationView: NSView {
         layer = CALayer()
         layer?.backgroundColor = NSColor.clear.cgColor
         buildLayers()
-        observeApplicationActivity()
+        observeVisibility()
     }
 
     required init?(coder: NSCoder) {
         nil
-    }
-
-    deinit {
-        notificationObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     override var intrinsicContentSize: NSSize {
@@ -58,21 +65,32 @@ final class FanAnimationView: NSView {
 
     override func layout() {
         super.layout()
-        let drawingBounds = bounds
-        ringLayer.frame = drawingBounds
-        fanLayer.frame = drawingBounds
-        bladeGradientLayer.frame = fanLayer.bounds
-        hubLayer.frame = drawingBounds
-        updatePaths(in: drawingBounds)
+        let drawingBounds = CGRect(origin: .zero, size: bounds.size)
+        let center = CGPoint(x: drawingBounds.midX, y: drawingBounds.midY)
+        withoutImplicitAnimations {
+            // `frame` must not be set here: for a rotated layer it is the box around the
+            // turned square, so setting it would resize and shift the blades.
+            for layer in [trackLayer, speedLayer, fanLayer, bladeGradientLayer, bladeMaskLayer, hubLayer] {
+                layer.bounds = drawingBounds
+                layer.position = center
+            }
+            updatePaths(in: drawingBounds)
+        }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        [ringLayer, fanLayer, bladeGradientLayer, bladeMaskLayer, hubLayer].forEach {
+        [trackLayer, speedLayer, fanLayer, bladeGradientLayer, bladeMaskLayer, hubLayer].forEach {
             $0.contentsScale = scale
         }
-        configureRotation(preservingCurrentAngle: false)
+        // Core Animation drops running animations when a layer leaves its window.
+        updateRotation(restart: true)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
     }
 
     func update(currentSpeed: Double, maxSpeed: Double) {
@@ -82,168 +100,148 @@ final class FanAnimationView: NSView {
         self.maxSpeed = maxSpeed
 
         guard hasSpeedChange else { return }
-        updateBladeColors()
-
-        // While inactive the layer is paused. Its current rate is applied only
-        // when it returns to the foreground, avoiding any background animation.
-        guard !isAnimationPaused else { return }
-        configureRotation(preservingCurrentAngle: true)
+        updateColors()
+        updateRotation()
     }
 
     private func buildLayers() {
         guard let rootLayer = layer else { return }
 
-        ringLayer.fillColor = NSColor.clear.cgColor
-        ringLayer.strokeColor = NSColor.gray.withAlphaComponent(0.2).cgColor
-        ringLayer.lineWidth = 3
-        rootLayer.addSublayer(ringLayer)
+        for ring in [trackLayer, speedLayer] {
+            ring.fillColor = NSColor.clear.cgColor
+            ring.lineCap = .round
+            rootLayer.addSublayer(ring)
+        }
 
-        bladeGradientLayer.startPoint = CGPoint(x: 0.35, y: 0.0)
-        bladeGradientLayer.endPoint = CGPoint(x: 0.65, y: 1.0)
+        bladeGradientLayer.type = .radial
+        bladeGradientLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+        bladeGradientLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
+        bladeGradientLayer.locations = [0.15, 1.0]
         bladeGradientLayer.mask = bladeMaskLayer
         fanLayer.addSublayer(bladeGradientLayer)
         rootLayer.addSublayer(fanLayer)
-
-        hubLayer.fillColor = NSColor.white.withAlphaComponent(0.16).cgColor
-        hubLayer.strokeColor = NSColor.white.withAlphaComponent(0.12).cgColor
-        hubLayer.lineWidth = 1
         rootLayer.addSublayer(hubLayer)
 
-        updateBladeColors()
+        updateColors()
     }
 
     private func updatePaths(in bounds: CGRect) {
         guard !bounds.isEmpty else { return }
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
         let radius = min(bounds.width, bounds.height) / 2
+        let lineWidth = max(radius * 0.07, 2)
 
-        ringLayer.path = CGPath(
-            ellipseIn: CGRect(
-                x: center.x - radius + 1.5,
-                y: center.y - radius + 1.5,
-                width: radius * 2 - 3,
-                height: radius * 2 - 3
-            ),
-            transform: nil
+        // Speed gauge: a 270° arc, open at the bottom, filled clockwise.
+        let gauge = CGMutablePath()
+        gauge.addArc(
+            center: center,
+            radius: radius - lineWidth / 2,
+            startAngle: -.pi * 0.75,
+            endAngle: -.pi * 0.25,
+            clockwise: true
         )
-
-        let baseBlade = CGMutablePath()
-        baseBlade.move(to: center)
-        baseBlade.addCurve(
-            to: CGPoint(x: center.x + 10, y: center.y + radius - 5),
-            control1: CGPoint(x: center.x + 18, y: center.y + radius * 0.4),
-            control2: CGPoint(x: center.x + 25, y: center.y + radius * 0.7)
-        )
-        baseBlade.addCurve(
-            to: CGPoint(x: center.x - 10, y: center.y + radius - 5),
-            control1: CGPoint(x: center.x, y: center.y + radius + 8),
-            control2: CGPoint(x: center.x - 8, y: center.y + radius)
-        )
-        baseBlade.addCurve(
-            to: center,
-            control1: CGPoint(x: center.x - 12, y: center.y + radius * 0.7),
-            control2: CGPoint(x: center.x - 15, y: center.y + radius * 0.4)
-        )
-        baseBlade.closeSubpath()
-
-        let allBlades = CGMutablePath()
-        for index in 0..<4 {
-            let angle = CGFloat(index) * .pi / 2
-            var transform = CGAffineTransform(translationX: center.x, y: center.y)
-            transform = transform.rotated(by: angle)
-            transform = transform.translatedBy(x: -center.x, y: -center.y)
-            allBlades.addPath(baseBlade, transform: transform)
-        }
-        bladeMaskLayer.path = allBlades
-        bladeMaskLayer.frame = bounds
-
-        hubLayer.path = CGPath(
-            ellipseIn: CGRect(x: center.x - 7, y: center.y - 7, width: 14, height: 14),
-            transform: nil
-        )
-    }
-
-    private func updateBladeColors() {
-        let ratio = min(max(currentSpeed / max(maxSpeed, 1), 0), 1)
-        bladeGradientLayer.colors = [
-            NSColor.systemBlue.withAlphaComponent(0.85 - ratio * 0.25).cgColor,
-            NSColor.systemTeal.withAlphaComponent(0.6).cgColor,
-            NSColor.systemPurple.withAlphaComponent(0.3 + ratio * 0.4).cgColor
-        ]
-    }
-
-    private func configureRotation(preservingCurrentAngle: Bool) {
-        guard fanLayer.bounds.width > 0 else { return }
-
-        let currentAngle: CGFloat
-        if preservingCurrentAngle,
-           let presentationLayer = fanLayer.presentation(),
-           let presentationAngle = presentationLayer.value(forKeyPath: "transform.rotation.z") as? CGFloat {
-            currentAngle = presentationAngle
-        } else {
-            currentAngle = fanLayer.value(forKeyPath: "transform.rotation.z") as? CGFloat ?? 0
+        for ring in [trackLayer, speedLayer] {
+            ring.path = gauge
+            ring.lineWidth = lineWidth
         }
 
+        bladeMaskLayer.path = FanArtwork.blades(
+            style: style,
+            center: center,
+            radius: radius * 0.8,
+            count: style.bladeCount(small: false)
+        )
+        hubLayer.path = FanArtwork.circle(center: center, radius: radius * 0.8 * style.hubRatio)
+        hubLayer.lineWidth = max(radius * 0.03, 1)
+    }
+
+    private var speedRatio: Double {
+        (currentSpeed / max(maxSpeed, 1)).clamped(to: 0...1)
+    }
+
+    private func updateColors() {
+        // Layer colours are fixed values, so dynamic system colours have to be
+        // resolved again for the appearance the view is shown in.
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let tint = NSColor(FanPalette.color(forSpeedRatio: speedRatio))
+            let isStopped = currentSpeed < 1
+            let blade = isStopped ? NSColor.tertiaryLabelColor : tint
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.6)
+            trackLayer.strokeColor = NSColor.quaternaryLabelColor.cgColor
+            speedLayer.strokeColor = tint.cgColor
+            speedLayer.strokeEnd = speedRatio
+            speedLayer.isHidden = isStopped
+            bladeGradientLayer.colors = [
+                blade.withAlphaComponent(blade.alphaComponent * 0.45).cgColor,
+                blade.cgColor
+            ]
+            hubLayer.fillColor = blade.withAlphaComponent(blade.alphaComponent * 0.8).cgColor
+            hubLayer.strokeColor = NSColor.controlBackgroundColor.cgColor
+            CATransaction.commit()
+        }
+    }
+
+    /// Nothing turns while nobody can see it: the window may be closed, minimised or
+    /// covered, or the app may be in the background.
+    private var isAnimationAllowed: Bool {
+        NSApp.isActive
+            && window?.occlusionState.contains(.visible) == true
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// Starts, changes or stops the rotation, continuing from the angle now on screen.
+    private func updateRotation(restart: Bool = false) {
         // The real fan can turn thousands of times per minute. Map its speed through
         // a concave response curve: zero RPM remains motionless, while low RPM values
         // are still visible and the top of the physical range does not become a blur.
-        let ratio = min(max(currentSpeed / max(maxSpeed, 1), 0), 1)
-        let visualRevolutionsPerSecond = 2.0 * pow(ratio, 0.55)
+        let rate = isAnimationAllowed ? 1.6 * pow(speedRatio, 0.55) : 0
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fanLayer.removeAnimation(forKey: "fanRotation")
-        fanLayer.setValue(currentAngle, forKeyPath: "transform.rotation.z")
-        CATransaction.commit()
+        // The measured speed varies by a few RPM all the time. Restarting the animation
+        // for a difference that cannot be seen would only make it stutter.
+        let startsOrStops = (rate == 0) != (rotationRate == 0)
+        guard restart || startsOrStops || abs(rate - rotationRate) > 0.02 else { return }
+        rotationRate = rate
+
+        let angleKey = "transform.rotation.z"
+        let shownLayer = fanLayer.animation(forKey: "fanRotation") == nil ? nil : fanLayer.presentation()
+        let angle = (shownLayer ?? fanLayer).value(forKeyPath: angleKey) as? CGFloat ?? 0
+
+        withoutImplicitAnimations {
+            fanLayer.removeAnimation(forKey: "fanRotation")
+            fanLayer.setValue(angle, forKeyPath: angleKey)
+        }
 
         // A stopped physical fan must be represented by a stopped indicator.
-        guard visualRevolutionsPerSecond > 0 else { return }
+        guard rate > 0 else { return }
 
-        let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
-        rotation.fromValue = currentAngle
-        rotation.toValue = currentAngle + .pi * 2
-        rotation.duration = 1 / visualRevolutionsPerSecond
+        let rotation = CABasicAnimation(keyPath: angleKey)
+        rotation.fromValue = angle
+        rotation.toValue = angle - .pi * 2
+        rotation.duration = 1 / rate
         rotation.repeatCount = .infinity
         rotation.timingFunction = CAMediaTimingFunction(name: .linear)
         fanLayer.add(rotation, forKey: "fanRotation")
     }
 
-    private func observeApplicationActivity() {
-        let notificationCenter = NotificationCenter.default
-        notificationObservers = [
-            notificationCenter.addObserver(
-                forName: NSApplication.didResignActiveNotification,
-                object: NSApp,
-                queue: .main
-            ) { [weak self] _ in
-                self?.pauseAnimation()
-            },
-            notificationCenter.addObserver(
-                forName: NSApplication.didBecomeActiveNotification,
-                object: NSApp,
-                queue: .main
-            ) { [weak self] _ in
-                self?.resumeAnimation()
-            }
-        ]
+    private func withoutImplicitAnimations(_ changes: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        changes()
+        CATransaction.commit()
     }
 
-    private func pauseAnimation() {
-        guard !isAnimationPaused else { return }
-        let pausedTime = fanLayer.convertTime(CACurrentMediaTime(), from: nil)
-        fanLayer.speed = 0
-        fanLayer.timeOffset = pausedTime
-        isAnimationPaused = true
-    }
-
-    private func resumeAnimation() {
-        guard isAnimationPaused else { return }
-        let pausedTime = fanLayer.timeOffset
-        fanLayer.speed = 1
-        fanLayer.timeOffset = 0
-        fanLayer.beginTime = 0
-        fanLayer.beginTime = fanLayer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
-        isAnimationPaused = false
-        configureRotation(preservingCurrentAngle: true)
+    private func observeVisibility() {
+        let center = NotificationCenter.default
+        Publishers.MergeMany(
+            center.publisher(for: NSApplication.didResignActiveNotification),
+            center.publisher(for: NSApplication.didBecomeActiveNotification),
+            center.publisher(for: NSWindow.didChangeOcclusionStateNotification),
+            NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+        )
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in self?.updateRotation() }
+        .store(in: &subscriptions)
     }
 }

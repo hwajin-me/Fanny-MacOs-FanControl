@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Liquid Glass needs the macOS 26 SDK or later.
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Run checks
+        run: scripts/test.sh
+      - name: Build without a signing identity
+        run: SIGNING_IDENTITY=- ./build.sh

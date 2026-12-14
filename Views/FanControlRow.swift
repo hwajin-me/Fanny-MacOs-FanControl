@@ -1,114 +1,113 @@
 import SwiftUI
 
-// MARK: - Individual Fan Control Row
+// MARK: - Individual Fan Control Card
 struct FanControlRow: View {
     let fan: FanJSON
     @ObservedObject var viewModel: FanViewModel
-    let compactLayout: Bool
-    
-    @State private var sliderVal: Double = 0.0
-    @State private var isEditingSlider: Bool = false
-    
-    init(fan: FanJSON, viewModel: FanViewModel, compactLayout: Bool = false) {
+
+    @State private var sliderVal: Double
+    @State private var isEditingSlider = false
+    @AppStorage(MenuBarOptions.Key.fanStyle) private var fanStyle = FanStyle.round
+
+    init(fan: FanJSON, viewModel: FanViewModel) {
         self.fan = fan
         self.viewModel = viewModel
-        self.compactLayout = compactLayout
-        // Initial setup of state
         _sliderVal = State(initialValue: Double(fan.targetSpeed))
     }
-    
+
     var body: some View {
-        HStack(alignment: .center, spacing: compactLayout ? 12 : 18) {
-            SpinningFanView(currentSpeed: Double(fan.currentSpeed), maxSpeed: Double(fan.maxSpeed))
-                // NSViewRepresentable must be constrained explicitly; otherwise
-                // SwiftUI may offer it the entire width of a resized row.
-                // Treat the fan as the leading visual column, not as a small
-                // top-aligned badge beside a taller group of controls.
-                .frame(width: compactLayout ? 88 : 140, height: compactLayout ? 88 : 140)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                SpinningFanView(
+                    currentSpeed: Double(fan.currentSpeed),
+                    maxSpeed: Double(fan.maxSpeed),
+                    style: fanStyle
+                )
+                    // NSViewRepresentable must be constrained explicitly; otherwise
+                    // SwiftUI may offer it the entire width of a resized card.
+                    .frame(width: 96, height: 96)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: compactLayout ? 6 : 10) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(fan.name)
-                            .font(.system(size: compactLayout ? 14 : 16, weight: .bold))
-                            .foregroundColor(.white)
-
-                        HStack(spacing: 8) {
-                            Text("\(fan.currentSpeed)")
-                                .font(.system(size: compactLayout ? 21 : 26, weight: .black, design: .monospaced))
-                                .foregroundColor(rpmColor)
-                            Text("RPM")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.gray)
-                                .offset(y: 4)
-                        }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(fan.name)
+                        .font(.headline)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(verbatim: "\(fan.currentSpeed)")
+                            .font(.system(size: 30, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text("RPM")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
 
-                    Spacer(minLength: 12)
-
-                    Picker("", selection: Binding(
-                        get: { fan.mode },
-                        set: { newMode in
-                            viewModel.changeFanMode(fanId: fan.id, mode: newMode)
-                        }
+                    Picker("Mode", selection: Binding(
+                        // macOS also reports mode 3, which is automatic as well.
+                        get: { fan.isManual ? 1 : 0 },
+                        set: { viewModel.changeFanMode(fanId: fan.id, mode: $0) }
                     )) {
                         Text("Auto").tag(0)
                         Text("Manual").tag(1)
                     }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .frame(width: compactLayout ? 128 : 150)
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .disabled(!viewModel.isAuthorized)
+                    .help(viewModel.isProfileControlRunning
+                        ? L10n.text("Manual changes turn profile control off.") : "")
                 }
+                Spacer(minLength: 0)
+            }
 
-                if fan.mode == 1 {
-                    VStack(spacing: compactLayout ? 5 : 8) {
-                        HStack {
-                            Text("Target Speed")
-                                .font(.system(size: compactLayout ? 10 : 12, weight: .semibold))
-                                .foregroundColor(.gray)
-                            Spacer()
-                            Text("\(Int(sliderVal)) RPM (\(Int(speedPercentage))%)")
-                                .font(.system(size: compactLayout ? 10 : 12, weight: .bold, design: .monospaced))
-                                .foregroundColor(.teal)
-                        }
+            if fan.isManual {
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("Target Speed")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(verbatim: "\(Int(sliderVal)) RPM (\(Int(speedPercentage))%)")
+                            .fontWeight(.medium)
+                            .monospacedDigit()
+                    }
+                    .font(.callout)
 
-                        Slider(
-                            value: $sliderVal,
-                            in: Double(fan.minSpeed)...Double(fan.maxSpeed),
-                            step: 50.0,
-                            onEditingChanged: { editing in
-                                isEditingSlider = editing
-                                if !editing {
-                                    viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal))
-                                }
-                            }
-                        )
-                        .accentColor(.teal)
-
-                        HStack(spacing: compactLayout ? 5 : 8) {
-                            presetButton(title: "Min", val: Double(fan.minSpeed), compact: compactLayout)
-                            presetButton(title: "20%", val: getSpeedForPercentage(0.20), compact: compactLayout)
-                            presetButton(title: "50%", val: getSpeedForPercentage(0.50), compact: compactLayout)
-                            presetButton(title: "80%", val: getSpeedForPercentage(0.80), compact: compactLayout)
-                            presetButton(title: "Max", val: Double(fan.maxSpeed), compact: compactLayout)
+                    // Without `step`, which would draw a tick mark for every 50 RPM.
+                    Slider(
+                        value: Binding(
+                            get: { sliderVal },
+                            set: { sliderVal = ($0 / 50).rounded() * 50 }
+                        ),
+                        in: Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed + 1))
+                    ) {
+                        Text("Target Speed")
+                    } onEditingChanged: { editing in
+                        isEditingSlider = editing
+                        if !editing {
+                            sliderVal = sliderVal.clamped(to: Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed)))
+                            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal))
                         }
                     }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                } else if !compactLayout {
-                    Label("Mac system thermal controller is managing this fan.", systemImage: "cpu")
-                        .font(.system(size: 12))
-                        .foregroundColor(.gray)
-                        .padding(.top, 2)
+                    .labelsHidden()
+                    .accessibilityValue(Text(verbatim: "\(Int(sliderVal)) RPM"))
+
+                    GlassGroup {
+                        HStack(spacing: 8) {
+                            presetButton("Min", 0)
+                            presetButton("20%", 0.2)
+                            presetButton("50%", 0.5)
+                            presetButton("80%", 0.8)
+                            presetButton("Max", 1)
+                        }
+                    }
                 }
+                .disabled(!viewModel.isAuthorized)
+            } else {
+                Label("Mac system thermal controller is managing this fan.", systemImage: "checkmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(compactLayout ? 12 : 18)
-        .background(Color.white.opacity(0.03))
-        .cornerRadius(compactLayout ? 12 : 16)
-        .overlay(
-            RoundedRectangle(cornerRadius: compactLayout ? 12 : 16)
-                .stroke(Color.white.opacity(0.06), lineWidth: 1)
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
         // Keep slider synchronized with system status updates if user is not actively dragging it
         .onChange(of: fan.targetSpeed) { newTarget in
             if !isEditingSlider {
@@ -116,42 +115,25 @@ struct FanControlRow: View {
             }
         }
     }
-    
-    var rpmColor: Color {
-        let ratio = Double(fan.currentSpeed) / Double(fan.maxSpeed > 0 ? fan.maxSpeed : 6000)
-        if ratio > 0.75 {
-            return .orange
-        } else if ratio > 0.4 {
-            return .teal
-        } else {
-            return .blue
-        }
-    }
-    
-    var speedPercentage: Double {
+
+    private var speedPercentage: Double {
         let range = Double(fan.maxSpeed - fan.minSpeed)
         guard range > 0 else { return 0 }
-        return ((sliderVal - Double(fan.minSpeed)) / range) * 100.0
+        // A resting fan may report a target below its adjustable range.
+        return ((sliderVal - Double(fan.minSpeed)) / range * 100).clamped(to: 0...100)
     }
-    
-    func getSpeedForPercentage(_ pct: Double) -> Double {
-        let range = Double(fan.maxSpeed - fan.minSpeed)
-        return Double(fan.minSpeed) + range * pct
-    }
-    
-    func presetButton(title: String, val: Double, compact: Bool) -> some View {
-        Button(action: {
-            sliderVal = val
-            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(val))
-        }) {
+
+    private func presetButton(_ title: String, _ fraction: Double) -> some View {
+        Button {
+            sliderVal = Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction
+            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal))
+        } label: {
             Text(L10n.text(title))
-                .font(.system(size: compact ? 9 : 11, weight: .bold))
-                .foregroundColor(.white)
+                .font(.callout)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, compact ? 4 : 6)
-                .background(Color.white.opacity(0.06))
-                .cornerRadius(8)
         }
-        .buttonStyle(PlainButtonStyle())
+        .glassButton()
+        .controlSize(.small)
     }
 }

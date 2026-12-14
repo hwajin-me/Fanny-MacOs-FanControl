@@ -1,0 +1,457 @@
+import SwiftUI
+
+// MARK: - Fan Curve Editor
+
+/// Edits a whole fan curve at once: drag points on the graph, or type exact values in
+/// the stage table below it. Both show the same points.
+struct FanCurveEditor: View {
+    @Binding var rule: TriggerRule
+    let currentTemp: Double?
+
+    /// Points while a drag is in progress. They are stored when it ends, so the fans do
+    /// not follow every intermediate position.
+    @State private var draft: [CurvePoint]?
+    @State private var selection: UUID?
+
+    private var points: [CurvePoint] { draft ?? rule.points }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Picker("Transition", selection: $rule.interpolation) {
+                    Text("Smooth").tag(FanCurve.Interpolation.linear)
+                    Text("Steps").tag(FanCurve.Interpolation.stepped)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+
+                Spacer()
+
+                Menu("Presets") {
+                    ForEach(FanCurve.Preset.allCases) { preset in
+                        Button(L10n.text(preset.rawValue)) {
+                            selection = nil
+                            rule.points = preset.points
+                        }
+                    }
+                }
+                .fixedSize()
+                Button {
+                    addStage()
+                } label: {
+                    Label("Add Stage", systemImage: "plus")
+                }
+                .disabled(FanCurve.insertInWidestGap(points) == nil)
+            }
+
+            FanCurveGraph(
+                points: points,
+                interpolation: rule.interpolation,
+                currentTemp: currentTemp,
+                tint: rule.sensor.color,
+                selection: $selection,
+                onDrag: { id, temp, speed in
+                    draft = FanCurve.move(id, temp: temp, speed: speed, in: points)
+                },
+                onDragEnd: {
+                    if let draft { rule.points = draft }
+                    draft = nil
+                },
+                onNudge: { id, temp, speed in
+                    guard let point = rule.points.first(where: { $0.id == id }) else { return }
+                    update(id, temp: point.temp + temp, speed: point.speed + speed)
+                },
+                onInsert: { temp, speed in
+                    if let result = FanCurve.insert(temp: temp, speed: speed, in: rule.points) {
+                        // Before storing the result: afterwards no point is new any more.
+                        selection = result.first { !rule.points.contains($0) }?.id
+                        rule.points = result
+                    }
+                },
+                onDelete: delete
+            )
+            .frame(height: 230)
+
+            Text("Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            stageTable
+        }
+    }
+
+    private var stageTable: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            GridRow {
+                Text("Stage")
+                // A smooth curve has no single speed for a temperature range.
+                Text(L10n.text(rule.interpolation == .linear ? "Between" : "Temperature range"))
+                Text("From")
+                Text("Fan speed")
+                Color.clear.frame(width: 1, height: 1)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
+                GridRow {
+                    Text(verbatim: "\(index + 1)")
+                        .fontWeight(.medium)
+                        .foregroundStyle(point.id == selection ? rule.sensor.color : .primary)
+                    Text(verbatim: rangeText(index))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    valueField(
+                        label: "From",
+                        value: point.temp,
+                        unit: "°C",
+                        step: 1
+                    ) { update(point.id, temp: $0) }
+                    valueField(
+                        label: "Fan speed",
+                        value: point.speed,
+                        unit: "%",
+                        step: 5
+                    ) { update(point.id, speed: $0) }
+                    Button {
+                        delete(point.id)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(points.count <= FanCurve.pointCount.lowerBound)
+                    .help("Remove stage")
+                    .accessibilityLabel(Text("Remove stage"))
+                }
+                .font(.callout)
+            }
+        }
+    }
+
+    private func valueField(
+        label: LocalizedStringKey,
+        value: Double,
+        unit: String,
+        step: Double,
+        commit: @escaping (Double) -> Void
+    ) -> some View {
+        // `TextField(value:)` stores on Return or focus loss, not on every keystroke.
+        let binding = Binding(get: { value }, set: commit)
+        return HStack(spacing: 4) {
+            TextField(label, value: binding, format: .number.precision(.fractionLength(0)))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 48)
+            Text(verbatim: unit)
+                .foregroundStyle(.secondary)
+                .frame(width: 20, alignment: .leading)
+            Stepper(label, onIncrement: { commit(value + step) }, onDecrement: { commit(value - step) })
+                .labelsHidden()
+        }
+        .fixedSize()
+    }
+
+    private func rangeText(_ index: Int) -> String {
+        let point = points[index]
+        let next = index + 1 < points.count ? points[index + 1] : nil
+        let range = next.map { "\(Int(point.temp))–\(Int($0.temp))°C" } ?? "≥ \(Int(point.temp))°C"
+        guard rule.interpolation == .linear else { return range }
+        guard let next, next.speed != point.speed else { return "\(range): \(Int(point.speed))%" }
+        return "\(range): \(Int(point.speed))→\(Int(next.speed))%"
+    }
+
+    /// Changes only what was edited. A text field that stores its value late, when it loses
+    /// the focus, must not bring back an old value of its neighbour.
+    private func update(_ id: UUID, temp: Double? = nil, speed: Double? = nil) {
+        guard let point = rule.points.first(where: { $0.id == id }) else { return }
+        rule.points = FanCurve.move(id, temp: temp ?? point.temp, speed: speed ?? point.speed, in: rule.points)
+    }
+
+    private func addStage() {
+        if let result = FanCurve.insertInWidestGap(rule.points) {
+            selection = result.first { !rule.points.contains($0) }?.id
+            rule.points = result
+        }
+    }
+
+    private func delete(_ id: UUID) {
+        guard rule.points.count > FanCurve.pointCount.lowerBound else { return }
+        rule.points.removeAll { $0.id == id }
+        if selection == id { selection = nil }
+    }
+}
+
+// MARK: - Graph
+
+private struct FanCurveGraph: View {
+    let points: [CurvePoint]
+    let interpolation: FanCurve.Interpolation
+    let currentTemp: Double?
+    let tint: Color
+    @Binding var selection: UUID?
+    let onDrag: (UUID, Double, Double) -> Void
+    let onDragEnd: () -> Void
+    let onNudge: (UUID, Double, Double) -> Void
+    let onInsert: (Double, Double) -> Void
+    let onDelete: (UUID) -> Void
+
+    @State private var draggedID: UUID?
+    @FocusState private var isFocused: Bool
+
+    private let insets = EdgeInsets(top: 12, leading: 38, bottom: 22, trailing: 16)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let plot = CGRect(
+                x: insets.leading,
+                y: insets.top,
+                width: max(geometry.size.width - insets.leading - insets.trailing, 1),
+                height: max(geometry.size.height - insets.top - insets.bottom, 1)
+            )
+            ZStack {
+                grid(plot)
+                curve(plot)
+                currentMarker(plot)
+                Color.clear
+                    .contentShape(Rectangle())
+                    // Exclusive, because the second click of a double-click would
+                    // otherwise clear the selection of the point it has just added.
+                    .gesture(
+                        SpatialTapGesture(count: 2).onEnded { tap in
+                            isFocused = true
+                            onInsert(temperature(at: tap.location.x, plot), speed(at: tap.location.y, plot))
+                        }
+                        .exclusively(before: TapGesture().onEnded {
+                            isFocused = true
+                            selection = nil
+                        })
+                    )
+                ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
+                    handle(point, index: index, plot: plot)
+                }
+            }
+            .coordinateSpace(name: "fanCurve")
+        }
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // The focus ring follows the rounded background instead of cutting its corners.
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .focusable()
+        .focused($isFocused)
+        .onDeleteCommand {
+            if let selection { onDelete(selection) }
+        }
+        .onMoveCommand { direction in
+            guard let id = selection ?? points.first?.id else { return }
+            selection = id
+            switch direction {
+            case .left: onNudge(id, -1, 0)
+            case .right: onNudge(id, 1, 0)
+            case .up: onNudge(id, 0, 1)
+            case .down: onNudge(id, 0, -1)
+            @unknown default: break
+            }
+        }
+    }
+
+    // MARK: Coordinates
+
+    private func position(temp: Double, speed: Double, _ plot: CGRect) -> CGPoint {
+        let range = FanCurve.tempRange
+        return CGPoint(
+            x: plot.minX + plot.width * (temp - range.lowerBound) / (range.upperBound - range.lowerBound),
+            y: plot.maxY - plot.height * speed / 100
+        )
+    }
+
+    private func temperature(at x: CGFloat, _ plot: CGRect) -> Double {
+        let range = FanCurve.tempRange
+        return range.lowerBound + (x - plot.minX) / plot.width * (range.upperBound - range.lowerBound)
+    }
+
+    private func speed(at y: CGFloat, _ plot: CGRect) -> Double {
+        (plot.maxY - y) / plot.height * 100
+    }
+
+    // MARK: Layers
+
+    private func grid(_ plot: CGRect) -> some View {
+        Canvas { context, _ in
+            for speed in stride(from: 0.0, through: 100, by: 25) {
+                let y = position(temp: 0, speed: speed, plot).y
+                context.stroke(
+                    Path { $0.move(to: CGPoint(x: plot.minX, y: y)); $0.addLine(to: CGPoint(x: plot.maxX, y: y)) },
+                    with: .color(.primary.opacity(speed == 0 ? 0.2 : 0.08)), lineWidth: 1
+                )
+                context.draw(
+                    Text(verbatim: "\(Int(speed))%").font(.system(size: 10)).foregroundColor(.secondary),
+                    at: CGPoint(x: plot.minX - 6, y: y), anchor: .trailing
+                )
+            }
+            for temp in stride(from: FanCurve.tempRange.lowerBound, through: FanCurve.tempRange.upperBound, by: 10) {
+                let x = position(temp: temp, speed: 0, plot).x
+                context.stroke(
+                    Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) },
+                    with: .color(.primary.opacity(0.06)), lineWidth: 1
+                )
+                context.draw(
+                    Text(verbatim: "\(Int(temp))°").font(.system(size: 10)).foregroundColor(.secondary),
+                    at: CGPoint(x: x, y: plot.maxY + 5), anchor: .top
+                )
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func curve(_ plot: CGRect) -> some View {
+        let line = FanCurveShape.path(points: points, interpolation: interpolation) { temp, speed in
+            position(temp: temp, speed: speed, plot)
+        }
+        let start = points.first.map { position(temp: $0.temp, speed: 0, plot) } ?? .zero
+        var area = line
+        area.addLine(to: CGPoint(x: plot.maxX, y: plot.maxY))
+        area.addLine(to: start)
+        area.closeSubpath()
+
+        return ZStack {
+            area.fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.04)], startPoint: .top, endPoint: .bottom))
+            line.stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            if start.x - plot.minX > 60 {
+                Text("macOS")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .position(x: (plot.minX + start.x) / 2, y: plot.maxY - 12)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func currentMarker(_ plot: CGRect) -> some View {
+        if let currentTemp, FanCurve.tempRange.contains(currentTemp) {
+            let request = FanCurve.speed(at: currentTemp, points: points, interpolation: interpolation)
+            let x = position(temp: currentTemp, speed: 0, plot).x
+            ZStack {
+                Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) }
+                    .stroke(Color.primary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                Text(verbatim: "\(Int(currentTemp.rounded()))°C" + (request.map { " → \(Int($0.rounded()))%" } ?? ""))
+                    .font(.system(size: 10, weight: .semibold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.15)))
+                    .position(x: x.clamped(to: plot.minX + 42...max(plot.maxX - 42, plot.minX + 42)), y: plot.minY + 4)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func handle(_ point: CurvePoint, index: Int, plot: CGRect) -> some View {
+        let isSelected = selection == point.id
+        let isDragged = draggedID == point.id
+        let location = position(temp: point.temp, speed: point.speed, plot)
+        return Circle()
+            .fill(isSelected ? tint : Color(nsColor: .controlBackgroundColor))
+            .overlay(Circle().strokeBorder(tint, lineWidth: 2.5))
+            .frame(width: isSelected ? 17 : 14, height: isSelected ? 17 : 14)
+            .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+            .overlay(alignment: .top) {
+                if isDragged {
+                    Text(verbatim: "\(Int(point.temp))°C · \(Int(point.speed))%")
+                        .font(.system(size: 11, weight: .semibold))
+                        .monospacedDigit()
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .glassSurface(in: Capsule())
+                        // Below the point near the top edge, above it elsewhere.
+                        .offset(y: location.y < plot.minY + 36 ? 26 : -32)
+                }
+            }
+            .frame(width: 30, height: 30)
+            .contentShape(Circle())
+            .position(location)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("fanCurve"))
+                    .onChanged { value in
+                        isFocused = true
+                        selection = point.id
+                        // A plain click selects the point without moving it.
+                        guard draggedID != nil || hypot(value.translation.width, value.translation.height) > 2 else { return }
+                        draggedID = point.id
+                        onDrag(point.id, temperature(at: value.location.x, plot), speed(at: value.location.y, plot))
+                    }
+                    .onEnded { _ in
+                        draggedID = nil
+                        onDragEnd()
+                    }
+            )
+            .contextMenu {
+                Button("Remove stage", role: .destructive) { onDelete(point.id) }
+                    .disabled(points.count <= FanCurve.pointCount.lowerBound)
+            }
+            .zIndex(isSelected ? 1 : 0)
+            .accessibilityElement()
+            .accessibilityLabel(L10n.format("Stage %d", index + 1))
+            .accessibilityValue("\(Int(point.temp))°C, \(Int(point.speed))%")
+            .accessibilityAdjustableAction { direction in
+                onNudge(point.id, 0, direction == .increment ? 5 : -5)
+            }
+    }
+}
+
+// MARK: - Shapes
+
+enum FanCurveShape {
+    /// The requested speed from the first point to the end of the temperature scale.
+    static func path(
+        points: [CurvePoint],
+        interpolation: FanCurve.Interpolation,
+        position: (Double, Double) -> CGPoint
+    ) -> Path {
+        Path { path in
+            guard let first = points.first, let last = points.last else { return }
+            path.move(to: position(first.temp, first.speed))
+            for (previous, point) in zip(points, points.dropFirst()) {
+                if interpolation == .stepped {
+                    path.addLine(to: position(point.temp, previous.speed))
+                }
+                path.addLine(to: position(point.temp, point.speed))
+            }
+            path.addLine(to: position(FanCurve.tempRange.upperBound, last.speed))
+        }
+    }
+}
+
+/// Miniature of any rule for its collapsed row. A threshold is drawn as a single step.
+struct RuleSparkline: View {
+    let rule: TriggerRule
+
+    var body: some View {
+        GeometryReader { geometry in
+            let range = FanCurve.tempRange
+            let points = rule.ruleType == .curve ? rule.points : [
+                CurvePoint(temp: rule.thresholdTemp, speed: 0),
+                CurvePoint(temp: rule.thresholdTemp, speed: rule.targetSpeedPercent)
+            ]
+            FanCurveShape.path(points: points, interpolation: rule.ruleType == .curve ? rule.interpolation : .linear) { temp, speed in
+                CGPoint(
+                    x: geometry.size.width * (temp - range.lowerBound) / (range.upperBound - range.lowerBound),
+                    y: geometry.size.height * (1 - speed / 100)
+                )
+            }
+            .stroke(rule.sensor.color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        }
+        .padding(4)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityHidden(true)
+    }
+}

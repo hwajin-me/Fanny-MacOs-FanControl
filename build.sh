@@ -3,10 +3,31 @@
 # Exit immediately if any command fails.
 set -euo pipefail
 
+# Set by scripts/release.sh.
+VERSION_DEFAULT="2.1.0"
+VERSION="${VERSION:-$VERSION_DEFAULT}"
+BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 APP_NAME="Fan Control"
 APP_EXECUTABLE="FanControl"
 HELPER_EXECUTABLE="smc-helper"
-SIGNING_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application: Shahzaib Ali (VJ3BBPZBDU)}"
+if [[ -z ${SIGNING_IDENTITY:-} ]]; then
+    SIGNING_IDENTITY="$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ && !found { print $2; found=1 }')" || SIGNING_IDENTITY=""
+fi
+sign_args=(--force --sign "${SIGNING_IDENTITY:--}")
+if [[ ${SIGNING_IDENTITY:--} == - ]]; then
+    echo 'Warning: using an ad hoc signature; this build cannot be released.' >&2
+else
+    sign_args+=(--timestamp)
+fi
+
+# Submits a file to Apple and waits for the result. Set NOTARY_PROFILE to the name of a
+# profile saved with `notarytool store-credentials`, and NOTARY_KEYCHAIN if it is not in
+# the login keychain.
+notarize() {
+    local options=(--keychain-profile "$NOTARY_PROFILE" --wait)
+    if [[ -n ${NOTARY_KEYCHAIN:-} ]]; then options+=(--keychain "$NOTARY_KEYCHAIN"); fi
+    xcrun notarytool submit "$1" "${options[@]}"
+}
 
 APP_DIR="${APP_NAME}.app"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -23,16 +44,16 @@ SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
 
 HELPER_SOURCES=(
     Core/SMC.swift
+    Core/SystemStatus.swift
     Helper/main.swift
 )
 
 APP_SOURCES=(
-    Core/SMC.swift
-    Core/Localization.swift
+    Core/*.swift
     Models/*.swift
     ViewModels/*.swift
     Views/*.swift
-    App/FanControlApp.swift
+    App/*.swift
 )
 
 export MACOSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
@@ -110,9 +131,9 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0</string>
+    <string>$VERSION</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$BUILD_NUMBER</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleLocalizations</key>
@@ -121,6 +142,7 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
         <string>fr</string>
         <string>de</string>
         <string>es</string>
+        <string>ko</string>
         <string>zh-Hans</string>
     </array>
     <key>LSMinimumSystemVersion</key>
@@ -133,7 +155,13 @@ EOF
 
 if [ -f "app_icon.png" ]; then
     echo "Copying application icon..."
-    sips -s format png app_icon.png --out "$RESOURCES_DIR/AppIcon.png" >/dev/null
+    iconset_dir="$PRODUCTS_DIR/AppIcon.iconset"
+    mkdir -p "$iconset_dir"
+    for size in 16 32 128 256 512; do
+        sips -z "$size" "$size" app_icon.png --out "$iconset_dir/icon_${size}x${size}.png" >/dev/null
+        sips -z "$((size * 2))" "$((size * 2))" app_icon.png --out "$iconset_dir/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$iconset_dir" -o "$RESOURCES_DIR/AppIcon.icns"
 else
     echo "Warning: app_icon.png not found. App bundle will use the default generic icon."
 fi
@@ -155,9 +183,17 @@ vtool -show-build "$MACOS_DIR/$HELPER_EXECUTABLE" | grep "minos"
 
 # 7. Codesign app bundle and binaries
 echo "Codesigning app and binaries..."
-codesign --force --sign "$SIGNING_IDENTITY" --options runtime "$MACOS_DIR/$HELPER_EXECUTABLE"
-codesign --force --sign "$SIGNING_IDENTITY" --options runtime "$MACOS_DIR/$APP_EXECUTABLE"
-codesign --force --sign "$SIGNING_IDENTITY" --options runtime "$APP_DIR"
+codesign "${sign_args[@]}" --options runtime "$MACOS_DIR/$HELPER_EXECUTABLE"
+codesign "${sign_args[@]}" --options runtime "$MACOS_DIR/$APP_EXECUTABLE"
+codesign "${sign_args[@]}" --options runtime "$APP_DIR"
+
+if [[ -n ${NOTARY_PROFILE:-} ]]; then
+    # The app gets its own ticket, so that a copy taken out of the DMG also opens offline.
+    echo "Notarizing app..."
+    ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$PRODUCTS_DIR/notarize.zip"
+    notarize "$PRODUCTS_DIR/notarize.zip"
+    xcrun stapler staple "$APP_DIR"
+fi
 
 # 8. Create a drag-and-drop DMG when possible. Some managed, sandboxed, or
 # headless environments cannot provide the device service required by hdiutil;
@@ -171,15 +207,23 @@ cp -R "$APP_DIR" dist/
 # Add a symbolic link to /Applications for easy drag-and-drop installation
 ln -s /Applications dist/Applications
 
-if hdiutil create -volname "Fan Control v2.0" -srcfolder dist -ov -format UDZO "Fan Control.dmg"; then
+if hdiutil create -volname "Fan Control v$VERSION" -srcfolder dist -ov -format UDZO "Fan Control.dmg"; then
     rm -rf dist
     echo "Codesigning DMG..."
-    codesign --force --sign "$SIGNING_IDENTITY" "Fan Control.dmg"
+    codesign "${sign_args[@]}" "Fan Control.dmg"
+    if [[ -n ${NOTARY_PROFILE:-} ]]; then
+        notarize "Fan Control.dmg"
+        xcrun stapler staple "Fan Control.dmg"
+    fi
     echo "=== Build and Packaging Complete: 'Fan Control.dmg' created successfully ==="
 else
     rm -f "Fan Control.dmg"
     rm -rf dist
 
+    if [[ -n ${REQUIRE_DMG:-} ]]; then
+        echo "Error: DMG packaging failed." >&2
+        exit 1
+    fi
     echo "Warning: DMG packaging failed; creating a ZIP fallback..."
     ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "Fan Control.zip"
     echo "=== Build and Packaging Complete: 'Fan Control.zip' created successfully ==="

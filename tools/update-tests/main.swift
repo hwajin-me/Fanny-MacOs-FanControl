@@ -7,9 +7,9 @@ func check(_ value: Bool, _ label: String) {
     print(value ? "ok   \(label)" : "FAIL \(label)")
     if !value { failures += 1 }
 }
-let json = #"{"tag_name":"v2.10.1","html_url":"https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.10.1","body":"Notes","draft":false,"prerelease":false,"assets":[{"name":"notes.zip","browser_download_url":"https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/download/v2.10.1/notes.zip","digest":null},{"name":"Fan.Control.dmg","browser_download_url":"https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/download/v2.10.1/Fan.Control.dmg","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#
+let json = #"{"tag_name":"v2.10.1","html_url":"https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.10.1","body":null,"draft":false,"prerelease":false,"assets":[{"name":"notes.zip","browser_download_url":"https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/download/v2.10.1/notes.zip","digest":null},{"name":"Fan.Control.dmg","browser_download_url":"https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/download/v2.10.1/Fan.Control.dmg","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#
 let release = try AppUpdate.parse(Data(json.utf8))
-check(release.tagName == "v2.10.1" && release.body == "Notes" && !release.draft && !release.prerelease, "release metadata")
+check(release.tagName == "v2.10.1" && !release.draft && !release.prerelease, "release metadata")
 check(release.htmlURL.absoluteString.contains("/releases/tag/"), "release page")
 let flagged = try AppUpdate.parse(Data(json.replacingOccurrences(of: "\"draft\":false,\"prerelease\":false", with: "\"draft\":true,\"prerelease\":true").utf8))
 check(flagged.draft && flagged.prerelease, "draft and prerelease flags")

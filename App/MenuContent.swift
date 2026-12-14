@@ -48,7 +48,7 @@ struct MenuContent: View {
         if viewModel.isRulesEngineEnabled && viewModel.profiles.count > 1 {
             Picker("Profile", selection: $viewModel.pinnedProfileID) {
                 Text("Automatic").tag(UUID?.none)
-                ForEach(viewModel.profiles) { Text($0.displayName).tag(Optional($0.id)) }
+                ForEach(viewModel.profiles.filter { $0.isEnabled || $0.isDefault }) { Text($0.displayName).tag(Optional($0.id)) }
             }
             .disabled(!viewModel.isAuthorized)
             Divider()

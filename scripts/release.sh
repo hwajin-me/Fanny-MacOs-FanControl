@@ -13,8 +13,8 @@ fail() { echo "Error: $*" >&2; exit 1; }
 # Uses the login of `gh`, which also works on networks that block SSH.
 git_github() { git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Usage: scripts/release.sh MAJOR.MINOR.PATCH [--dry-run]'
-xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null \
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $# -le 2 && ${2:---dry-run} == --dry-run ]] || fail 'Usage: scripts/release.sh MAJOR.MINOR.PATCH [--dry-run]'
+xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" ${NOTARY_KEYCHAIN:+--keychain "$NOTARY_KEYCHAIN"} > /dev/null \
     || fail "The notary profile $NOTARY_PROFILE does not work. Set NOTARY_PROFILE to another one."
 if [[ ${2:-} != --dry-run ]]; then
     [[ -z $(git status --porcelain) && $(git branch --show-current) == main ]] || fail 'Release from a clean main branch.'

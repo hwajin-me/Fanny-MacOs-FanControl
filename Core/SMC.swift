@@ -426,26 +426,15 @@ public class SMC {
             }
         }
 
-        let fansMode = Int(self.getValue("FS! ") ?? 0)
-        var newMode: UInt8 = 0
-
-        if fansMode == 0 && id == 0 && mode == .forced {
-            newMode = 1
-        } else if fansMode == 0 && id == 1 && mode == .forced {
-            newMode = 2
-        } else if fansMode == 1 && id == 0 && mode == .automatic {
-            newMode = 0
-        } else if fansMode == 1 && id == 1 && mode == .forced {
-            newMode = 3
-        } else if fansMode == 2 && id == 1 && mode == .automatic {
-            newMode = 0
-        } else if fansMode == 2 && id == 0 && mode == .forced {
-            newMode = 3
-        } else if fansMode == 3 && id == 0 && mode == .automatic {
-            newMode = 2
-        } else if fansMode == 3 && id == 1 && mode == .automatic {
-            newMode = 1
+        guard let current = self.getValue("FS! ") else {
+            // Macs with a T2 chip have only the mode key of each fan, written above.
+            return self.getValue("F\(id)Md") != nil
         }
+        // One bit per fan. Only this fan's bit may change: setting a fan that is already
+        // forced has to keep it and every other fan as they are.
+        let fansMode = UInt16(current)
+        let bit = UInt16(1) << UInt16(id)
+        let newMode = mode == .forced ? fansMode | bit : fansMode & ~bit
 
         if fansMode == newMode {
             return true
@@ -460,7 +449,7 @@ public class SMC {
             return false
         }
 
-        value.bytes = [0, newMode, UInt8(0), UInt8(0), UInt8(0), UInt8(0),
+        value.bytes = [UInt8(newMode >> 8), UInt8(newMode & 0xFF), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
                        UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
                        UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
                        UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),

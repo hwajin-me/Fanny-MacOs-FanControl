@@ -200,3 +200,4 @@
 "Version %@ is available." = "Version %@ is available.";
 "When no other profile applies" = "When no other profile applies";
 "When several rules match" = "When several rules match";
+"The fans could not be returned to macOS. Try again." = "The fans could not be returned to macOS. Try again.";

@@ -201,3 +201,4 @@
 "Version %@ is available." = "버전 %@을(를) 사용할 수 있습니다.";
 "When no other profile applies" = "다른 프로필이 적용되지 않을 때";
 "When several rules match" = "여러 규칙이 일치할 때";
+"The fans could not be returned to macOS. Try again." = "팬을 macOS 제어로 되돌리지 못했습니다. 다시 시도하십시오.";

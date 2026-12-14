@@ -16,6 +16,9 @@ struct MenuBarSettingsView: View {
     @AppStorage(MenuBarOptions.Key.showsGPU) private var showsGPU = false
     @AppStorage(MenuBarOptions.Key.showsBattery) private var showsBattery = false
 
+    /// Closing the window only hides it, so the preview has to stop by itself.
+    @State private var isWindowVisible = true
+
     private var options: MenuBarOptions {
         MenuBarOptions(
             icon: icon, fanStyle: fanStyle, animates: animates, animatesOnBattery: animatesOnBattery, color: color, customColor: customColor,
@@ -98,6 +101,7 @@ struct MenuBarSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(viewModel.$isWindowVisible) { isWindowVisible = $0 }
     }
 
     /// A fixed example keeps the format menu from changing while it is open.
@@ -107,7 +111,7 @@ struct MenuBarSettingsView: View {
 
     private func preview(_ content: MenuBarOptions.Content, scheme: ColorScheme) -> some View {
         HStack(spacing: 4) {
-            AnimatedMenuBarIcon(content: content, style: fanStyle, animates: animates)
+            AnimatedMenuBarIcon(content: content, style: fanStyle, animates: animates && isWindowVisible)
             if let title = content.title {
                 Text(verbatim: title).monospacedDigit().lineLimit(1)
             }

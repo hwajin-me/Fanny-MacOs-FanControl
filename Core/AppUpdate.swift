@@ -48,7 +48,6 @@ enum AppUpdate {
 struct AppRelease: Decodable {
     let tagName: String
     let htmlURL: URL
-    let body: String
     let draft: Bool
     let prerelease: Bool
     let assets: [Asset]
@@ -72,7 +71,7 @@ struct AppRelease: Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case body, draft, prerelease, assets
+        case draft, prerelease, assets
         case tagName = "tag_name"
         case htmlURL = "html_url"
     }

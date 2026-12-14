@@ -201,3 +201,4 @@
 "Version %@ is available." = "版本 %@ 可用。";
 "When no other profile applies" = "当其他配置均不适用时";
 "When several rules match" = "多条规则匹配时";
+"The fans could not be returned to macOS. Try again." = "无法将风扇控制权交还给 macOS。请重试。";

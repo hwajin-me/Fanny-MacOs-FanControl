@@ -200,3 +200,4 @@
 "Version %@ is available." = "La version %@ est disponible.";
 "When no other profile applies" = "Lorsque aucun autre profil ne s’applique";
 "When several rules match" = "En cas de règles multiples";
+"The fans could not be returned to macOS. Try again." = "Impossible de rendre le contrôle des ventilateurs à macOS. Réessayez.";

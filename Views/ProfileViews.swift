@@ -17,7 +17,7 @@ struct ProfileList: View {
                 Picker("Active profile", selection: $viewModel.pinnedProfileID) {
                     Text("Automatic").tag(UUID?.none)
                     Divider()
-                    ForEach(viewModel.profiles) { Text($0.displayName).tag(Optional($0.id)) }
+                    ForEach(viewModel.profiles.filter { $0.isEnabled || $0.isDefault }) { Text($0.displayName).tag(Optional($0.id)) }
                 }
                 .lineLimit(1)
                 .frame(maxWidth: 280)

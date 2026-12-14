@@ -20,8 +20,8 @@ import Security
         }
     }
 
-    /// Runs right before the installed app is replaced.
-    var willReplaceApp: () -> Void = {}
+    /// Runs right before the installed app is replaced. Returns false to cancel.
+    var willReplaceApp: () -> Bool = { true }
 
     private let lastCheckKey = "lastUpdateCheck"
     private var scheduler: NSBackgroundActivityScheduler?
@@ -122,11 +122,8 @@ import Security
             try fm.moveItem(at: download, to: dmg)
             if asset.digest != nil {
                 guard let expected = asset.sha256 else { throw UpdateFailure.invalidDigest }
-                let handle = try FileHandle(forReadingFrom: dmg)
-                defer { try? handle.close() }
-                var hash = SHA256()
-                while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty { hash.update(data: chunk) }
-                guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == expected else { throw UpdateFailure.digestMismatch }
+                let actual = try await Self.inBackground { try Self.sha256(of: dmg) }
+                guard actual == expected else { throw UpdateFailure.digestMismatch }
             }
             state = .installing
             do {
@@ -141,15 +138,18 @@ import Security
             guard try source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else { throw UpdateFailure.invalidSignature }
             try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             let replacement = staging.appendingPathComponent(installed.lastPathComponent, isDirectory: true)
-            try fm.copyItem(at: source, to: replacement)
-            try Self.verifySignature(replacement, identifier: identifier, teamID: ownTeam)
+            try await Self.inBackground {
+                try FileManager.default.copyItem(at: source, to: replacement)
+                try Self.verifySignature(replacement, identifier: identifier, teamID: ownTeam)
+            }
             let version = Bundle(url: replacement)?.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let runningVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             guard AppUpdate.isNewer(version, than: runningVersion) else { throw UpdateFailure.oldVersion }
             // The new bundled helper needs authorization again: setuid is not carried over by replacement.
             try await Self.command("/usr/bin/hdiutil", ["detach", mount.path])
             mounted = false
-            willReplaceApp()
+            // The authorized helper disappears with the old app.
+            guard willReplaceApp() else { throw UpdateFailure.fansNotReleased }
             _ = try fm.replaceItemAt(installed, withItemAt: replacement, options: .usingNewMetadataOnly)
             try? fm.removeItem(at: staging)
             try? fm.removeItem(at: temporary)
@@ -179,7 +179,20 @@ import Security
         return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
-    private static func verifySignature(_ url: URL, identifier: String, teamID: String) throws {
+    /// Hashing, copying and verifying take long enough to freeze the interface.
+    private nonisolated static func inBackground<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await Task.detached(priority: .utility, operation: work).value
+    }
+
+    private nonisolated static func sha256(of file: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty { hash.update(data: chunk) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func verifySignature(_ url: URL, identifier: String, teamID: String) throws {
         guard identifier.range(of: #"^[A-Za-z0-9.-]+$"#, options: .regularExpression) != nil,
               teamID.range(of: #"^[A-Za-z0-9]+$"#, options: .regularExpression) != nil else { throw UpdateFailure.invalidSignature }
         let requirementText = "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(teamID)\""
@@ -218,7 +231,7 @@ import Security
 }
 
 private enum UpdateFailure: LocalizedError {
-    case invalidResponse, invalidDigest, digestMismatch, missingApp, oldVersion, invalidSignature, diskImage
+    case invalidResponse, invalidDigest, digestMismatch, missingApp, oldVersion, invalidSignature, diskImage, fansNotReleased
 
     var errorDescription: String? {
         switch self {
@@ -229,6 +242,7 @@ private enum UpdateFailure: LocalizedError {
         case .oldVersion: return L10n.text("The downloaded app is not newer than this version.")
         case .invalidSignature: return L10n.text("The update signature does not match this app.")
         case .diskImage: return L10n.text("The update disk image could not be mounted or ejected.")
+        case .fansNotReleased: return L10n.text("The fans could not be returned to macOS. Try again.")
         }
     }
 }

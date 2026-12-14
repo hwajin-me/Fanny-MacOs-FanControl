@@ -1,0 +1,149 @@
+import Foundation
+
+// MARK: - Fan Profiles
+
+/// A named fan configuration that takes effect while its conditions are met.
+struct FanProfile: Identifiable, Codable, Equatable {
+    enum Mode: String, Codable, CaseIterable {
+        /// Follow the rules of this profile.
+        case rules
+        /// Keep one constant speed.
+        case fixed
+        /// Leave the fans to macOS.
+        case system
+    }
+
+    enum PowerSource: String, Codable, CaseIterable {
+        case any, battery, adapter
+    }
+
+    enum Lid: String, Codable, CaseIterable {
+        case any, open, closed
+    }
+
+    struct Conditions: Codable, Equatable {
+        var power = PowerSource.any
+        var lid = Lid.any
+        var onlyInLowPowerMode = false
+        /// Matches while the charge is at or below this percentage.
+        var batteryAtMost: Int?
+
+        func matches(_ state: PowerConditions) -> Bool {
+            switch power {
+            case .any: break
+            case .battery: guard state.isOnBattery else { return false }
+            case .adapter: guard !state.isOnBattery else { return false }
+            }
+            switch lid {
+            case .any: break
+            case .open: guard !state.isLidClosed else { return false }
+            case .closed: guard state.isLidClosed else { return false }
+            }
+            if onlyInLowPowerMode, !state.isLowPowerMode { return false }
+            if let batteryAtMost {
+                guard let level = state.batteryLevel, level <= batteryAtMost else { return false }
+            }
+            return true
+        }
+    }
+
+    /// The profile that applies when no other one does. It cannot be removed.
+    static let defaultID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+
+    var id = UUID()
+    var name: String
+    var isEnabled = true
+    var conditions = Conditions()
+    var mode = Mode.rules
+    var fixedSpeedPercent = 50.0
+    var policy = RulePolicy.highest
+    var rules: [TriggerRule] = []
+
+    var isDefault: Bool { id == Self.defaultID }
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        conditions: Conditions = Conditions(),
+        mode: Mode = .rules,
+        policy: RulePolicy = .highest,
+        rules: [TriggerRule] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.conditions = conditions
+        self.mode = mode
+        self.policy = policy
+        self.rules = rules
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, isEnabled, conditions, mode, fixedSpeedPercent, policy, rules
+    }
+
+    /// Reads whatever is usable, so that one damaged value does not discard a profile.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        isEnabled = (try? container.decode(Bool.self, forKey: .isEnabled)) ?? true
+        // Conditions that cannot be read must not turn into "always active".
+        if let conditions = try? container.decode(Conditions.self, forKey: .conditions) {
+            self.conditions = conditions
+        } else {
+            isEnabled = false
+        }
+        mode = (try? container.decode(Mode.self, forKey: .mode)) ?? .rules
+        fixedSpeedPercent = (try? container.decode(Double.self, forKey: .fixedSpeedPercent)) ?? 50
+        fixedSpeedPercent = fixedSpeedPercent.isFinite ? min(max(fixedSpeedPercent, 5), 100) : 50
+        policy = (try? container.decode(RulePolicy.self, forKey: .policy)) ?? .highest
+        rules = (try? container.decode([Lossy<TriggerRule>].self, forKey: .rules))?.compactMap(\.value) ?? []
+    }
+}
+
+/// Keeps the readable elements of an array when one of them cannot be decoded.
+struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
+enum ProfileSelector {
+    /// The pinned profile if there is one, otherwise the first enabled profile from the
+    /// top whose conditions are met, otherwise the default profile.
+    static func select(from profiles: [FanProfile], pinned: UUID?, state: PowerConditions) -> FanProfile? {
+        if let pinned, let profile = profiles.first(where: { $0.id == pinned && $0.isEnabled }) {
+            return profile
+        }
+        return profiles.first { !$0.isDefault && $0.isEnabled && $0.conditions.matches(state) }
+            ?? profiles.first(where: \.isDefault)
+    }
+}
+
+extension RuleEvaluator {
+    /// A constant speed would otherwise keep macOS from reacting to overheating.
+    static let fixedSpeedProtectionTemperature = 95.0
+
+    static func decide(
+        profile: FanProfile,
+        temperatures: [TriggerRule.SensorType: Double]
+    ) -> (percent: Double, ruleID: UUID?)? {
+        switch profile.mode {
+        case .system:
+            return nil
+        case .fixed:
+            guard let hottest = temperatures.hottest else { return nil }
+            return (hottest >= fixedSpeedProtectionTemperature ? 100 : profile.fixedSpeedPercent, nil)
+        case .rules:
+            return decide(rules: profile.rules, temperatures: temperatures, policy: profile.policy)
+                .map { ((temperatures.hottest ?? 0) >= fixedSpeedProtectionTemperature ? 100 : $0.percent, $0.ruleID) }
+        }
+    }
+}
+
+extension Dictionary where Key == TriggerRule.SensorType, Value == Double {
+    /// Battery temperatures are not die temperatures and must not trigger die protection.
+    var hottest: Double? { [self[.cpu], self[.gpu]].compactMap { $0 }.filter(\.isFinite).max() }
+}

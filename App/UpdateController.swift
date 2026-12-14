@@ -1,0 +1,234 @@
+import AppKit
+import Combine
+import CryptoKit
+import Foundation
+import Security
+
+@MainActor final class UpdateController: ObservableObject {
+    static let shared = UpdateController()
+
+    enum State {
+        case idle, checking, upToDate, available(AppRelease), downloading, installing, failed(String)
+    }
+
+    @Published private(set) var state: State = .idle
+    @Published var checksAutomatically: Bool {
+        didSet {
+            UserDefaults.standard.set(checksAutomatically, forKey: "checksForUpdates")
+            if checksAutomatically { startAutomaticChecks() }
+            else { scheduler?.invalidate(); scheduler = nil }
+        }
+    }
+
+    /// Runs right before the installed app is replaced.
+    var willReplaceApp: () -> Void = {}
+
+    private let lastCheckKey = "lastUpdateCheck"
+    private var scheduler: NSBackgroundActivityScheduler?
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.httpAdditionalHeaders = ["User-Agent": "FanControl"]
+        return URLSession(configuration: config)
+    }()
+
+    private init() {
+        checksAutomatically = UserDefaults.standard.object(forKey: "checksForUpdates") as? Bool ?? true
+    }
+
+    func startAutomaticChecks() {
+        guard checksAutomatically, scheduler == nil else { return }
+        if Date().timeIntervalSince(UserDefaults.standard.object(forKey: lastCheckKey) as? Date ?? .distantPast) > 24 * 60 * 60 {
+            Task { await check() }
+        }
+        let activity = NSBackgroundActivityScheduler(identifier: "com.pair.FanControl.update-check")
+        activity.interval = 24 * 60 * 60
+        activity.repeats = true
+        activity.schedule { completion in
+            Task { @MainActor in
+                if self.checksAutomatically { await self.check() }
+                completion(.finished)
+            }
+        }
+        scheduler = activity
+    }
+
+    func check() async {
+        switch state {
+        case .checking, .downloading, .installing: return
+        default: break
+        }
+        state = .checking
+        do {
+            var request = URLRequest(url: AppUpdate.latestReleaseURL)
+            request.setValue("FanControl", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await session.data(for: request)
+            guard let response = response as? HTTPURLResponse else { throw UpdateFailure.invalidResponse }
+            if response.statusCode == 404 {
+                state = .upToDate
+            } else {
+                guard response.statusCode == 200 else { throw UpdateFailure.invalidResponse }
+                let release = try AppUpdate.parse(data)
+                guard !release.draft, !release.prerelease,
+                      AppUpdate.isNewer(release.tagName, than: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""),
+                      release.dmgAsset != nil else {
+                    state = .upToDate
+                    UserDefaults.standard.set(Date(), forKey: lastCheckKey)
+                    return
+                }
+                state = .available(release)
+            }
+            UserDefaults.standard.set(Date(), forKey: lastCheckKey)
+        } catch {
+            state = .failed(L10n.format("Update check failed: %@", error.localizedDescription))
+        }
+    }
+
+    func openReleasePage() {
+        let url = URL(string: "https://github.com/\(AppUpdate.repository)/releases/latest")!
+        NSWorkspace.shared.open(url)
+    }
+
+    func install() async {
+        guard case let .available(release) = state, let asset = release.dmgAsset else { return }
+        guard let ownTeam = Self.runningTeamID(), let identifier = Bundle.main.bundleIdentifier else {
+            openReleasePage()
+            return
+        }
+        let installed = Bundle.main.bundleURL
+        let parent = installed.deletingLastPathComponent()
+        guard installed.pathExtension == "app", !installed.path.contains("/AppTranslocation/"),
+              FileManager.default.isWritableFile(atPath: parent.path),
+              (try? parent.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == false else {
+            state = .failed(L10n.text("Move the app to a writable Applications folder before updating."))
+            return
+        }
+        state = .downloading
+        let fm = FileManager.default
+        let temporary = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let staging = parent.appendingPathComponent(".FanControl-update-\(UUID().uuidString)", isDirectory: true)
+        let mount = temporary.appendingPathComponent("mount", isDirectory: true)
+        var mounted = false
+        do {
+            try fm.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            try fm.createDirectory(at: mount, withIntermediateDirectories: false)
+            var request = URLRequest(url: asset.downloadURL)
+            request.setValue("FanControl", forHTTPHeaderField: "User-Agent")
+            let (download, response) = try await session.download(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  http.url?.scheme == "https" else { throw UpdateFailure.invalidResponse }
+            let dmg = temporary.appendingPathComponent("update.dmg")
+            try fm.moveItem(at: download, to: dmg)
+            if asset.digest != nil {
+                guard let expected = asset.sha256 else { throw UpdateFailure.invalidDigest }
+                let handle = try FileHandle(forReadingFrom: dmg)
+                defer { try? handle.close() }
+                var hash = SHA256()
+                while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty { hash.update(data: chunk) }
+                guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == expected else { throw UpdateFailure.digestMismatch }
+            }
+            state = .installing
+            do {
+                try await Self.command("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, dmg.path])
+                mounted = true
+            } catch {
+                try? await Self.command("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+                throw error
+            }
+            let source = mount.appendingPathComponent("Fan Control.app", isDirectory: true)
+            guard fm.fileExists(atPath: source.path) else { throw UpdateFailure.missingApp }
+            guard try source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else { throw UpdateFailure.invalidSignature }
+            try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let replacement = staging.appendingPathComponent(installed.lastPathComponent, isDirectory: true)
+            try fm.copyItem(at: source, to: replacement)
+            try Self.verifySignature(replacement, identifier: identifier, teamID: ownTeam)
+            let version = Bundle(url: replacement)?.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            let runningVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            guard AppUpdate.isNewer(version, than: runningVersion) else { throw UpdateFailure.oldVersion }
+            // The new bundled helper needs authorization again: setuid is not carried over by replacement.
+            try await Self.command("/usr/bin/hdiutil", ["detach", mount.path])
+            mounted = false
+            willReplaceApp()
+            _ = try fm.replaceItemAt(installed, withItemAt: replacement, options: .usingNewMetadataOnly)
+            try? fm.removeItem(at: staging)
+            try? fm.removeItem(at: temporary)
+            let helper = Process()
+            helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+            helper.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 1; done; /usr/bin/open \"$2\"", "update-relaunch", "\(ProcessInfo.processInfo.processIdentifier)", installed.path]
+            helper.standardInput = FileHandle.nullDevice
+            helper.standardOutput = FileHandle.nullDevice
+            helper.standardError = FileHandle.nullDevice
+            try helper.run()
+            NSApp.terminate(nil)
+        } catch {
+            if mounted { try? await Self.command("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+            try? fm.removeItem(at: staging)
+            try? fm.removeItem(at: temporary)
+            state = .failed(L10n.format("Update installation failed: %@", error.localizedDescription))
+        }
+    }
+
+    private static func runningTeamID() -> String? {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var information: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess else { return nil }
+        return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    private static func verifySignature(_ url: URL, identifier: String, teamID: String) throws {
+        guard identifier.range(of: #"^[A-Za-z0-9.-]+$"#, options: .regularExpression) != nil,
+              teamID.range(of: #"^[A-Za-z0-9]+$"#, options: .regularExpression) != nil else { throw UpdateFailure.invalidSignature }
+        let requirementText = "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"\(teamID)\""
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(requirementText as CFString, [], &requirement) == errSecSuccess,
+              let requirement else { throw UpdateFailure.invalidSignature }
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess,
+              let code else { throw UpdateFailure.invalidSignature }
+        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures)
+        var errors: Unmanaged<CFError>?
+        guard SecStaticCodeCheckValidityWithErrors(code, flags, requirement, &errors) == errSecSuccess else {
+            errors?.release()
+            throw UpdateFailure.invalidSignature
+        }
+        errors?.release()
+    }
+
+    private static func command(_ executable: String, _ arguments: [String]) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: executable)
+                    process.arguments = arguments
+                    process.standardOutput = FileHandle.nullDevice
+                    process.standardError = FileHandle.nullDevice
+                    try process.run()
+                    process.waitUntilExit()
+                    if process.terminationStatus == 0 { continuation.resume() }
+                    else { continuation.resume(throwing: UpdateFailure.diskImage) }
+                } catch { continuation.resume(throwing: error) }
+            }
+        }
+    }
+}
+
+private enum UpdateFailure: LocalizedError {
+    case invalidResponse, invalidDigest, digestMismatch, missingApp, oldVersion, invalidSignature, diskImage
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse: return L10n.text("The update server returned an invalid response.")
+        case .invalidDigest: return L10n.text("The update has an invalid checksum.")
+        case .digestMismatch: return L10n.text("The update checksum did not match.")
+        case .missingApp: return L10n.text("The disk image does not contain Fan Control.app.")
+        case .oldVersion: return L10n.text("The downloaded app is not newer than this version.")
+        case .invalidSignature: return L10n.text("The update signature does not match this app.")
+        case .diskImage: return L10n.text("The update disk image could not be mounted or ejected.")
+        }
+    }
+}

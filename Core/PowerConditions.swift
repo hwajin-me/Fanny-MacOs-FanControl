@@ -1,0 +1,41 @@
+import Foundation
+import IOKit
+import IOKit.ps
+
+/// The state of the Mac that profiles can depend on.
+struct PowerConditions: Equatable {
+    var isOnBattery = false
+    /// Remaining charge in percent, or nil on a Mac without a battery.
+    var batteryLevel: Int?
+    var isLidClosed = false
+    var isLowPowerMode = false
+
+    /// Cheap enough to call with every sensor reading: no process is started and no
+    /// file is read.
+    static func current() -> PowerConditions {
+        var result = PowerConditions()
+        result.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+        if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() {
+            let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
+            result.isOnBattery = type == kIOPSBatteryPowerValue
+            let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] ?? []
+            for source in sources {
+                guard let details = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
+                      details[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+                      let level = details[kIOPSCurrentCapacityKey] as? Int,
+                      let maximum = details[kIOPSMaxCapacityKey] as? Int, maximum > 0 else { continue }
+                result.batteryLevel = level * 100 / maximum
+            }
+        }
+
+        // A null port selects the default one on every supported macOS version.
+        let root = IOServiceGetMatchingService(0, IOServiceMatching("IOPMrootDomain"))
+        if root != 0 {
+            let closed = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)
+            result.isLidClosed = closed?.takeRetainedValue() as? Bool ?? false
+            IOObjectRelease(root)
+        }
+        return result
+    }
+}

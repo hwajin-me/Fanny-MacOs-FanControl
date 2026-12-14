@@ -15,17 +15,23 @@ used.
 | German | `Localization/de.lproj` |
 | Spanish | `Localization/es.lproj` |
 | Simplified Chinese | `Localization/zh-Hans.lproj` |
+| Korean | `Localization/ko.lproj` |
 
 Every directory contains `Localizable.strings`. The build script copies these
 directories into `Fan Control.app/Contents/Resources`, where macOS discovers
 them through the bundle's standard `CFBundleLocalizations` metadata.
 
+Machine translation: the profile, fan curve, menu bar and update strings added
+most recently, as well as the complete Korean translation, were machine
+translated and have **not** yet been reviewed.
+
 ## Verification status
 
 The English and French interfaces have been manually verified in the app.
-German, Spanish, and Simplified Chinese are included for broader coverage, but
-they have **not** yet been tested in the app or reviewed by native speakers.
-They should be reviewed before presenting them as release-ready translations.
+German, Spanish, Simplified Chinese, and Korean are included for broader
+coverage, but they have **not** yet been tested in the app or reviewed by
+native speakers. They should be reviewed before presenting them as
+release-ready translations.
 
 ## Updating a translation
 

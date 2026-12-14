@@ -5,6 +5,18 @@ branch after the upstream base commit `60a57f3` (`Merge pull request #8 from
 leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
+
+## 2.1.0
+
+- New interface with a sidebar, light and dark appearance, and Liquid Glass on macOS 26 and later. New app icon and fan artwork.
+- Fan curves with up to eight points, edited on a graph or in a table. Curves of version 2.0 are converted.
+- Rules can be reordered, duplicated, and evaluated as "highest speed" or "first in list".
+- Profiles that switch by power source, lid, charge level, or Low Power Mode.
+- Menu bar item with selectable icon, animation, color, and speed format.
+- In-app updates, a Homebrew cask, and automated, notarized releases.
+- Much lower energy use: sensors are read in the app instead of starting the helper every second, hidden windows are not redrawn, and history is saved every 10 minutes instead of every 30 seconds.
+- Safety: fans return to macOS when the app quits, when it finds manual fans after a crash, and when sensors stop responding. At 95 °C every active rule or constant speed is raised to 100%. A small remaining request can no longer keep fans in manual mode.
+
 ## Submission
 
 The integrated contribution is proposed upstream as

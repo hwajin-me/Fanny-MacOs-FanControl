@@ -157,8 +157,14 @@ extension Float {
 
 public class SMC {
     public static let shared = SMC()
+    private let lock = NSRecursiveLock()
+    private var absentKeys: Set<String> = []
+    private var staticValues: [String: Double] = [:]
+    private var fanNames: [String: String] = [:]
     private var conn: io_connect_t = 0
     private var _fanModeKeyIsLower: Bool?
+    /// Size and type of a key never change, so they are requested only once.
+    private var keyInfoCache: [String: SMCKeyData_t.keyInfo_t] = [:]
 
     public init() {
         var result: kern_return_t
@@ -195,6 +201,8 @@ public class SMC {
     }
 
     public func close() -> kern_return_t {
+        lock.lock()
+        defer { lock.unlock() }
         if conn != 0 {
             let res = IOServiceClose(conn)
             conn = 0
@@ -204,6 +212,19 @@ public class SMC {
     }
 
     public func getValue(_ key: String) -> Double? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = staticValues[key] { return cached }
+        let value = readValue(key)
+        if key.hasPrefix("F") && (key.hasSuffix("Mn") || key.hasSuffix("Mx")), let value {
+            staticValues[key] = value
+        }
+        return value
+    }
+
+    private func readValue(_ key: String) -> Double? {
+        lock.lock()
+        defer { lock.unlock() }
         var result: kern_return_t = 0
         var val: SMCVal_t = SMCVal_t(key)
 
@@ -217,7 +238,8 @@ public class SMC {
             if val.bytes.first(where: { $0 != 0 }) == nil && 
                 val.key != "FS! " && 
                 !val.key.hasSuffix("Md") && 
-                !val.key.hasSuffix("md") {
+                !val.key.hasSuffix("md") &&
+                !val.key.hasSuffix("Mn") {
                 return nil
             }
 
@@ -278,6 +300,17 @@ public class SMC {
     }
 
     public func getStringValue(_ key: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = fanNames[key] { return cached }
+        let value = readStringValue(key)
+        if key.hasPrefix("F") && key.hasSuffix("ID"), let value { fanNames[key] = value }
+        return value
+    }
+
+    private func readStringValue(_ key: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
         var result: kern_return_t = 0
         var val: SMCVal_t = SMCVal_t(key)
 
@@ -316,6 +349,8 @@ public class SMC {
     }
 
     public func fanModeKey(_ id: Int) -> String {
+        lock.lock()
+        defer { lock.unlock() }
         #if arch(arm64)
         if _fanModeKeyIsLower == nil {
             var probe = SMCVal_t("F0md")
@@ -328,6 +363,8 @@ public class SMC {
     }
 
     public func setFanMode(_ id: Int, mode: FanMode) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         #if arch(arm64)
         if mode == .forced {
             return unlockFanControl(fanId: id)
@@ -440,6 +477,8 @@ public class SMC {
     }
 
     public func setFanSpeed(_ id: Int, speed: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         guard let maxSpeed = self.getValue("F\(id)Mx") else { return false }
         let minSpeed = Int(self.getValue("F\(id)Mn") ?? 0)
         let targetSpeed = max(min(speed, Int(maxSpeed)), minSpeed)
@@ -565,6 +604,8 @@ public class SMC {
     #endif
 
     public func resetFanControl() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         var success = true
         var hasFtst = false
         var ftstVal = SMCVal_t("Ftst")
@@ -608,27 +649,50 @@ public class SMC {
     // MARK: - Low-Level connection methods
 
     private func read(_ value: UnsafeMutablePointer<SMCVal_t>) -> kern_return_t {
+        if absentKeys.contains(value.pointee.key) { return kIOReturnNotFound }
         var result: kern_return_t = 0
         var input = SMCKeyData_t()
         var output = SMCKeyData_t()
 
         input.key = FourCharCode(fromString: value.pointee.key)
-        input.data8 = SMCKeys.readKeyInfo.rawValue
 
-        result = call(SMCKeys.kernelIndex.rawValue, input: &input, output: &output)
-        if result != kIOReturnSuccess {
-            return result
+        let keyInfo: SMCKeyData_t.keyInfo_t
+        if let cached = keyInfoCache[value.pointee.key] {
+            keyInfo = cached
+        } else {
+            input.data8 = SMCKeys.readKeyInfo.rawValue
+            result = call(SMCKeys.kernelIndex.rawValue, input: &input, output: &output)
+            if result != kIOReturnSuccess {
+                return result
+            }
+            if output.result == 0x84 {
+                absentKeys.insert(value.pointee.key)
+                return kIOReturnNotFound
+            }
+            guard output.result == 0 else { return kIOReturnError }
+            keyInfo = output.keyInfo
+            // An empty reply means that the key is unknown or temporarily unavailable.
+            if keyInfo.dataSize > 0 {
+                keyInfoCache[value.pointee.key] = keyInfo
+            }
         }
 
-        value.pointee.dataSize = UInt32(output.keyInfo.dataSize)
-        value.pointee.dataType = output.keyInfo.dataType.toString()
-        input.keyInfo.dataSize = output.keyInfo.dataSize
+        guard keyInfo.dataSize > 0 else { return kIOReturnNotFound }
+        value.pointee.dataSize = UInt32(keyInfo.dataSize)
+        value.pointee.dataType = keyInfo.dataType.toString()
+        input.keyInfo.dataSize = keyInfo.dataSize
         input.data8 = SMCKeys.readBytes.rawValue
 
         result = call(SMCKeys.kernelIndex.rawValue, input: &input, output: &output)
         if result != kIOReturnSuccess {
             return result
         }
+
+        if output.result == 0x84 {
+            absentKeys.insert(value.pointee.key)
+            return kIOReturnNotFound
+        }
+        guard output.result == 0 else { return kIOReturnError }
 
         // Never copy more than the 32-byte SMC payload, whatever size the key reports.
         let byteCount = min(Int(value.pointee.dataSize), MemoryLayout.size(ofValue: output.bytes), value.pointee.bytes.count)

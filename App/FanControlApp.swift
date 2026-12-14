@@ -3,114 +3,49 @@ import AppKit
 
 @main
 struct FanControlApp: App {
-    @StateObject private var viewModel = FanViewModel()
-    @Environment(\.scenePhase) private var scenePhase
-    
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
+    @StateObject private var viewModel: FanViewModel
+    private let menuBar: MenuBarController
+
     init() {
-        // Keep the app launchable without assuming one activation policy.
-        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
-           let icon = NSImage(contentsOf: iconURL) {
-            NSApplication.shared.applicationIconImage = icon
-        }
+        let viewModel = FanViewModel()
+        _viewModel = StateObject(wrappedValue: viewModel)
+        menuBar = MenuBarController(viewModel: viewModel)
+        UpdateController.shared.willReplaceApp = { viewModel.releaseFansBeforeExit() }
+        UpdateController.shared.startAutomaticChecks()
     }
-    
+
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: MainWindowDelegate.windowID) {
             ContentView(viewModel: viewModel)
-                .preferredColorScheme(.dark)
-                .onAppear {
-                    viewModel.setAppActive(scenePhase == .active)
-                    if viewModel.runInAccessoryMode {
-                        NSApplication.shared.setActivationPolicy(.accessory)
-                    }
-                }
-                .onChange(of: scenePhase) { newPhase in
-                    viewModel.setAppActive(newPhase == .active)
-                }
         }
-        .windowStyle(HiddenTitleBarWindowStyle())
-        .defaultSize(width: 960, height: 900)
-        
+        .windowToolbarStyle(.unified)
+        .defaultSize(width: 980, height: 820)
+        .commands {
+            // The app has one window; a second one would only duplicate it.
+            CommandGroup(replacing: .newItem) {}
+        }
+
         MenuBarExtra {
-            Group {
-                ForEach(viewModel.fans) { fan in
-                    Button(L10n.format(
-                        "%@ — %d RPM (%@)",
-                        fan.name,
-                        fan.currentSpeed,
-                        L10n.text(fan.mode == 1 ? "Manual" : "Auto")
-                    )) {
-                        openMainWindow()
-                    }
-                }
-                
-                if let battery = viewModel.batteryTemp {
-                    Button(L10n.format("Battery temperature: %.1f°C", battery)) {
-                        openMainWindow()
-                    }
-                }
-                
-                Divider()
-                
-                Button("Open Fan Control Center...") {
-                    openMainWindow()
-                }
-                
-                Button("Reset All to Auto") {
-                    viewModel.resetAll()
-                }
-                
-                Divider()
-                
-                Button("Manual: 20% Speed") {
-                    viewModel.setAllToPercentage(0.20)
-                }
-                
-                Button("Manual: 40% Speed") {
-                    viewModel.setAllToPercentage(0.40)
-                }
-                
-                Button("Manual: 50% Speed") {
-                    viewModel.setAllToPercentage(0.50)
-                }
-                
-                Button("Manual: 80% Speed") {
-                    viewModel.setAllToPercentage(0.80)
-                }
-                
-                Button("Manual: MAX Speed") {
-                    viewModel.setAllToPercentage(1.00)
-                }
-                
-                Divider()
-
-                Menu("Show in Menu Bar") {
-                    Toggle("Fan Speed", isOn: $viewModel.menuBarShowsFanSpeed)
-                    Toggle("CPU Temperature", isOn: $viewModel.menuBarShowsCPUTemp)
-                    Toggle("GPU Temperature", isOn: $viewModel.menuBarShowsGPUTemp)
-                    Toggle("Battery Temperature", isOn: $viewModel.menuBarShowsBatteryTemp)
-                }
-
-                Divider()
-
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
-                }
-            }
+            MenuContent(viewModel: viewModel)
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "fanblades")
-                if let title = viewModel.menuBarTitle {
-                    Text(verbatim: title)
-                }
-            }
+            MenuBarLabel(controller: menuBar)
         }
     }
-    
-    private func openMainWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApplication.shared.windows.first {
-            window.makeKeyAndOrderFront(nil)
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Not tied to the window, which macOS may leave closed at launch.
+        if UserDefaults.standard.bool(forKey: "runInAccessoryMode") {
+            NSApp.setActivationPolicy(.accessory)
         }
+    }
+
+    /// A click on the Dock icon shows the hidden window instead of creating another one.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard let window = MainWindowDelegate.shared.window else { return true }
+        window.makeKeyAndOrderFront(nil)
+        return false
     }
 }

@@ -5,23 +5,6 @@
 
 import Foundation
 
-struct FanJSON: Codable {
-    let id: Int
-    let name: String
-    let currentSpeed: Int
-    let minSpeed: Int
-    let maxSpeed: Int
-    let targetSpeed: Int
-    let mode: Int
-}
-
-struct SystemStatusJSON: Codable {
-    let fans: [FanJSON]
-    let cpuTemp: Double?
-    let gpuTemp: Double?
-    let batteryTemp: Double?
-}
-
 func printHelp() {
     let help = """
     SMC Fan Control Helper CLI
@@ -34,88 +17,11 @@ func printHelp() {
 }
 
 func getStatus() {
-    let smc = SMC.shared
-    
-    guard let fanCountVal = smc.getValue("FNum") else {
+    guard let status = SystemStatusReader.read(from: SMC.shared) else {
         print("{}")
         return
     }
-    
-    let fanCount = Int(fanCountVal)
-    var fansList: [FanJSON] = []
-    
-    for i in 0..<fanCount {
-        let name = smc.getStringValue("F\(i)ID") ?? "Fan \(i)"
-        let current = Int(smc.getValue("F\(i)Ac") ?? 0)
-        let minS = Int(smc.getValue("F\(i)Mn") ?? 0)
-        let maxS = Int(smc.getValue("F\(i)Mx") ?? 0)
-        let target = Int(smc.getValue("F\(i)Tg") ?? 0)
-        
-        let modeKey = smc.fanModeKey(i)
-        let mode = Int(smc.getValue(modeKey) ?? 0)
-        
-        fansList.append(FanJSON(
-            id: i,
-            name: name,
-            currentSpeed: current,
-            minSpeed: minS,
-            maxSpeed: maxS,
-            targetSpeed: target,
-            mode: mode
-        ))
-    }
-    
-    // Read typical temperature sensors with comprehensive Intel / Apple Silicon fallback list
-    let cpuKeys = [
-        "TC0P", "TC0D", "TC0F", "TC1C", "TCAD", "TCBD",
-        "Tp09", "Tp0T", "Tp01", "Tp05", "Tp0D", "Tp0C", "Tp0g", "Tp0h", "Te0S"
-    ]
-    let gpuKeys = [
-        "TG0D", "TG0H", "TG0P",
-        "Tg05", "Tg0j", "Tg0g", "Tg01", "Tg0c"
-    ]
-    let batteryKeys = [
-        "TB0T", "TB1T", "TB2T", "Tw0P", "Ts0P", "Th0H"
-    ]
-    
-    func getFirstValidTemp(keys: [String]) -> Double? {
-        for key in keys {
-            // Ignore values outside a physically plausible die-temperature range.
-            // Some Apple Silicon SMC keys temporarily report tiny non-zero values.
-            if let val = smc.getValue(key), val >= 10 && val <= 115 {
-                return val
-            }
-        }
-        return nil
-    }
 
-    func getMaximumValidTemp(keys: [String]) -> Double? {
-        keys.compactMap { key -> Double? in
-            guard let value = smc.getValue(key),
-                  value.isFinite,
-                  value >= 10,
-                  value <= 115 else {
-                return nil
-            }
-            return value
-        }
-        .max()
-    }
-    
-    // CPU keys describe several plausible CPU-adjacent sensors. Using the
-    // highest valid reading is conservative for thermal control and avoids
-    // making the result depend on the first key that happens to respond.
-    let cpuTemp = getMaximumValidTemp(keys: cpuKeys)
-    let gpuTemp = getFirstValidTemp(keys: gpuKeys)
-    let batteryTemp = getFirstValidTemp(keys: batteryKeys)
-    
-    let status = SystemStatusJSON(
-        fans: fansList,
-        cpuTemp: cpuTemp,
-        gpuTemp: gpuTemp,
-        batteryTemp: batteryTemp
-    )
-    
     if let jsonData = try? JSONEncoder().encode(status),
        let jsonString = String(data: jsonData, encoding: .utf8) {
         print(jsonString)
@@ -187,15 +93,15 @@ func main() {
             exit(1)
         }
         // This runs as root and any local user can invoke it, so only accept
-        // fans that exist and positive speeds (setFanSpeed clamps to min/max).
+        // fans that exist and nonnegative speeds (setFanSpeed clamps to min/max).
         let fanCount = Int(SMC.shared.getValue("FNum") ?? 0)
         guard (0..<fanCount).contains(fanId) else {
             print("ERROR: Invalid fanId \(fanId); this Mac has \(fanCount) fan(s)")
             exit(1)
         }
         let speed = args.count > 4 ? Int(args[4]) : nil
-        if let speed, speed <= 0 {
-            print("ERROR: Speed must be a positive RPM value")
+        if let speed, speed < 0 {
+            print("ERROR: Speed must be a nonnegative RPM value")
             exit(1)
         }
         setFan(fanId: fanId, mode: mode, speed: speed)

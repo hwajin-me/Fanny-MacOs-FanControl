@@ -1,22 +1,38 @@
 import SwiftUI
 import AppKit
+import Combine
 import ServiceManagement
 
 // MARK: - View Model
 class FanViewModel: ObservableObject {
-    @Published var fans: [FanJSON] = []
-    @Published var cpuTemp: Double? = nil
-    @Published var gpuTemp: Double? = nil
-    @Published var batteryTemp: Double? = nil
-    @Published var tempHistory: [TempRecord] = []
-    
-    private var lastHistoryRecordTime: Date? = nil
-    private let historyRetentionInterval: TimeInterval = 24 * 60 * 60
-    
-    @Published var isAuthorized: Bool = false
+    // Copies of `live` for the window and the menu. They stand still while neither is
+    // visible, because SwiftUI would otherwise redraw a hidden window every second.
+    @Published private(set) var fans: [FanJSON] = []
+    @Published private(set) var cpuTemp: Double? = nil
+    @Published private(set) var gpuTemp: Double? = nil
+    @Published private(set) var batteryTemp: Double? = nil
+
+    /// The latest reading, used by the rules and the menu bar label.
+    struct Reading: Equatable {
+        var fans: [FanJSON] = []
+        var temperatures: [TriggerRule.SensorType: Double] = [:]
+    }
+    private(set) var live = Reading()
+    let liveDidChange = PassthroughSubject<Void, Never>()
+    /// Follows `tempHistory` while the window is visible.
+    @Published private(set) var displayedHistory: [TempRecord] = []
+    private let history = TempHistoryStore()
+    private var tempHistory: [TempRecord] { history.tempHistory }
+
+    var isLoadingProfiles = false
+    @Published var isAuthorized: Bool = false {
+        didSet { restartPollingIfNeeded() }
+    }
     @Published var linkedFans: Bool = false
+    @Published var selectedPage: AppPage = .dashboard {
+        didSet { interfaceVisibilityChanged() }
+    }
     @Published var errorMessage: String? = nil
-    @Published var isPollingActive: Bool = false
     @Published var isAutoStart: Bool = SMAppService.mainApp.status == .enabled
     @Published var runInAccessoryMode: Bool = UserDefaults.standard.bool(forKey: "runInAccessoryMode") {
         didSet {
@@ -25,80 +41,52 @@ class FanViewModel: ObservableObject {
         }
     }
 
-    // Menu bar label contents. Fan speed defaults on to match the original label.
-    @Published var menuBarShowsFanSpeed: Bool = UserDefaults.standard.object(forKey: "menuBarShowsFanSpeed") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(menuBarShowsFanSpeed, forKey: "menuBarShowsFanSpeed")
-        }
-    }
-    @Published var menuBarShowsCPUTemp: Bool = UserDefaults.standard.bool(forKey: "menuBarShowsCPUTemp") {
-        didSet {
-            UserDefaults.standard.set(menuBarShowsCPUTemp, forKey: "menuBarShowsCPUTemp")
-        }
-    }
-    @Published var menuBarShowsGPUTemp: Bool = UserDefaults.standard.bool(forKey: "menuBarShowsGPUTemp") {
-        didSet {
-            UserDefaults.standard.set(menuBarShowsGPUTemp, forKey: "menuBarShowsGPUTemp")
-        }
-    }
-    @Published var menuBarShowsBatteryTemp: Bool = UserDefaults.standard.bool(forKey: "menuBarShowsBatteryTemp") {
-        didSet {
-            UserDefaults.standard.set(menuBarShowsBatteryTemp, forKey: "menuBarShowsBatteryTemp")
-        }
-    }
-
-    /// Text shown next to the menu bar icon, or nil to show the icon alone.
-    var menuBarTitle: String? {
-        var parts: [String] = []
-
-        if menuBarShowsFanSpeed, let firstFan = fans.first {
-            parts.append(L10n.format("%d RPM", firstFan.currentSpeed))
-        }
-
-        func appendTemperature(_ label: String, _ value: Double?) {
-            if let value {
-                parts.append(L10n.format("%@ %.0f°", L10n.text(label), value))
-            } else {
-                parts.append(L10n.format("%@ --°", L10n.text(label)))
-            }
-        }
-
-        if menuBarShowsCPUTemp { appendTemperature("CPU", cpuTemp) }
-        if menuBarShowsGPUTemp { appendTemperature("GPU", gpuTemp) }
-        if menuBarShowsBatteryTemp { appendTemperature("BAT", batteryTemp) }
-
-        if parts.isEmpty {
-            // Fan speed selected but no fan data yet: keep the original placeholder.
-            return menuBarShowsFanSpeed ? L10n.text("Fan Control") : nil
-        }
-        return parts.joined(separator: "  ")
-    }
-
     private func applyActivationPolicy() {
         let policy: NSApplication.ActivationPolicy = runInAccessoryMode ? .accessory : .regular
         NSApplication.shared.setActivationPolicy(policy)
     }
     
-    @Published var rules: [TriggerRule] = [] {
+    /// In order of priority; the default profile is always last.
+    @Published var profiles: [FanProfile] = [] {
         didSet {
-            saveRules()
+            if !isLoadingProfiles {
+                if let pin = pinnedProfileID, !profiles.contains(where: { $0.id == pin && $0.isEnabled }) {
+                    pinnedProfileID = nil
+                }
+                if profiles != oldValue { saveProfiles() }
+            }
         }
     }
+    /// The profile shown in the editor, which is not necessarily the active one.
+    @Published var editedProfileID = FanProfile.defaultID
+    /// A profile chosen by hand, or nil to choose by conditions.
+    @Published var pinnedProfileID: UUID? = UserDefaults.standard.string(forKey: "pinnedProfile")
+        .flatMap(UUID.init(uuidString:)) {
+        didSet {
+            if !isLoadingProfiles { UserDefaults.standard.set(pinnedProfileID?.uuidString, forKey: "pinnedProfile") }
+            updateActiveProfile()
+        }
+    }
+    @Published var activeProfileID: UUID?
+    private(set) var powerConditions = PowerConditions.current()
+
+    /// The rule currently deciding the fan speed, for highlighting it in the list.
+    @Published private(set) var activeRuleID: UUID? = nil
     @Published var isRulesEngineEnabled: Bool = false {
         didSet {
-            UserDefaults.standard.set(isRulesEngineEnabled, forKey: "isRulesEngineEnabled")
+            if !isLoadingProfiles { UserDefaults.standard.set(isRulesEngineEnabled, forKey: "isRulesEngineEnabled") }
+            restartPollingIfNeeded()
+            if isRulesEngineEnabled { pendingUserAction = nil }
             if !isRulesEngineEnabled {
-                if wasRuleApplied {
-                    resetAll()
-                }
-                wasRuleApplied = false
-                lastSetSpeedPercent = nil
-                resetRuleResponse()
+                releaseRuleControl()
+                activeRuleID = nil
+                response.resetRuleResponse()
             }
         }
     }
     @Published var maximumCommandRiseRatePercentPerSecond: Double = 6.0 {
         didSet {
+            guard !isLoadingProfiles else { return }
             UserDefaults.standard.set(
                 maximumCommandRiseRatePercentPerSecond,
                 forKey: "maximumCommandRiseRatePercentPerSecond"
@@ -107,6 +95,7 @@ class FanViewModel: ObservableObject {
     }
     @Published var maximumCommandFallRatePercentPerSecond: Double = 3.0 {
         didSet {
+            guard !isLoadingProfiles else { return }
             UserDefaults.standard.set(
                 maximumCommandFallRatePercentPerSecond,
                 forKey: "maximumCommandFallRatePercentPerSecond"
@@ -115,75 +104,99 @@ class FanViewModel: ObservableObject {
     }
     @Published var coolingTemperatureHysteresis: Double = 5.0 {
         didSet {
+            guard !isLoadingProfiles else { return }
             UserDefaults.standard.set(coolingTemperatureHysteresis, forKey: "coolingTemperatureHysteresis")
         }
     }
     @Published var minimumCommandChangePercent: Double = 4.0 {
         didSet {
+            guard !isLoadingProfiles else { return }
             UserDefaults.standard.set(minimumCommandChangePercent, forKey: "minimumCommandChangePercent")
         }
     }
     @Published var coolingConfirmationSeconds: Double = 8.0 {
         didSet {
+            guard !isLoadingProfiles else { return }
             UserDefaults.standard.set(coolingConfirmationSeconds, forKey: "coolingConfirmationSeconds")
         }
     }
     private var wasRuleApplied = false
     private var lastSetSpeedPercent: Double? = nil
-    private var filteredRuleTargetPercent: Double? = nil
-    private var deadbandedRuleTargetPercent: Double? = nil
-    private var lastRuleEvaluationDate: Date? = nil
-    private var heldControlTemperatures: [TriggerRule.SensorType: Double] = [:]
-    private var pendingCoolingTargetPercent: Double? = nil
-    private var coolingConfirmationStartDate: Date? = nil
-
-    private let emergencyBypassPercent = 90.0
+    var response = ThermalController()
+    private var sanitizer = TemperatureSanitizer()
+    private var controlRequestPending = false
+    private var pendingUserAction: (() -> Void)?
+    private var modeMismatchCounts: [Int: Int] = [:]
+    private let emergencyBypassPercent = RuleEvaluator.emergencyPercent
     private let releaseToAutoPercent = 0.5
     
     private var timer: Timer? = nil
-    private var isAppActive = true
     private var isStatusUpdateInProgress = false
     
-    var helperPath: String {
-        let bundleHelper = Bundle.main.bundlePath + "/Contents/MacOS/smc-helper"
-        if FileManager.default.fileExists(atPath: bundleHelper) {
-            return bundleHelper
-        }
-        return FileManager.default.currentDirectoryPath + "/smc-helper"
+    private let helper = HelperClient()
+    var helperPath: String { HelperClient.path }
+    var isProfileControlRunning: Bool { isRulesEngineEnabled && isAuthorized }
+    private var screensSleeping = false
+    private var hasPublishedReading = false
+    private var hasCheckedForAbandonedControl = false
+
+    private func terminate() {
+        releaseFansBeforeExit()
+        history.saveHistory()
     }
-    
+
+    /// Blocks until macOS controls the fans again, including fans set by hand: without
+    /// this app nothing would raise a manual speed when the Mac gets hot. An update calls this before it
+    /// replaces the app, because the new helper is not authorized to do it.
+    func releaseFansBeforeExit() {
+        guard isAuthorized,
+              wasRuleApplied || controlRequestPending || live.fans.contains(where: \.isManual) else { return }
+        if helper.resetAllSync(timeout: 3) {
+            wasRuleApplied = false
+            controlRequestPending = false
+        }
+    }
+
+    /// Fans that are already manual at launch were left behind by a crash or a forced
+    /// quit: profile control and manual settings exclude each other. Taking them over
+    /// lets the rules release them when nothing requests a speed.
+    private func adoptAbandonedControl(of fans: [FanJSON]) {
+        guard !hasCheckedForAbandonedControl, !fans.isEmpty else { return }
+        hasCheckedForAbandonedControl = true
+        if isProfileControlRunning, fans.contains(where: \.isManual) { wasRuleApplied = true }
+    }
+
     init() {
         checkAuthorization()
-        loadRules()
+        loadProfiles()
         loadResponseSettings()
-        loadHistory()
+        history.loadHistory()
+        observeMenus()
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.lastSetSpeedPercent = nil
+            self.response.resetRuleResponse()
+            self.sanitizer = TemperatureSanitizer()
+            self.modeMismatchCounts.removeAll()
+            self.updateStatus()
+        }
+        workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.screensSleeping = true
+            self?.restartPollingIfNeeded()
+        }
+        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.screensSleeping = false
+            self?.restartPollingIfNeeded()
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in self?.terminate() }
         startPolling()
     }
     
-    func checkAuthorization() {
-        let path = helperPath
-        guard FileManager.default.fileExists(atPath: path) else {
-            DispatchQueue.main.async {
-                self.isAuthorized = false
-            }
-            return
-        }
-        
-        if let attributes = try? FileManager.default.attributesOfItem(atPath: path) {
-            let ownerId = attributes[.ownerAccountID] as? Int ?? -1
-            let posixPermissions = attributes[.posixPermissions] as? Int ?? 0
-            let isSetuid = (posixPermissions & 0o4000) != 0
-            
-            DispatchQueue.main.async {
-                self.isAuthorized = (ownerId == 0 && isSetuid)
-            }
-        } else {
-            DispatchQueue.main.async {
-                self.isAuthorized = false
-            }
-        }
-    }
-    
+    func checkAuthorization() { isAuthorized = HelperClient.isAuthorized }
+
     func authorize() {
         let path = helperPath
         guard FileManager.default.fileExists(atPath: path) else {
@@ -230,112 +243,151 @@ class FanViewModel: ObservableObject {
         }
     }
     
-    func startPolling() {
+    // MARK: - Polling
+
+    private let smcQueue = DispatchQueue(label: "FanControl.smc", qos: .utility)
+    private let smc = SMC.shared
+
+    func startPolling(readImmediately: Bool = true) {
         timer?.invalidate()
+        guard !screensSleeping || (isRulesEngineEnabled && isAuthorized) || wasRuleApplied || controlRequestPending else { timer = nil; return }
         let interval = pollingInterval
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.updateStatus()
         }
-        timer?.tolerance = interval * 0.2
-        updateStatus()
+        // A generous tolerance lets macOS combine this with other wake-ups.
+        timer.tolerance = interval * 0.2
+        // Common modes keep the rules running while a menu is open or a slider is dragged.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        if readImmediately { updateStatus() }
     }
 
-    func setAppActive(_ isActive: Bool) {
-        guard isAppActive != isActive else { return }
-        isAppActive = isActive
-        startPolling()
+    private func restartPollingIfNeeded() {
+        if screensSleeping && !(isRulesEngineEnabled && isAuthorized) && !wasRuleApplied && !controlRequestPending {
+            timer?.invalidate()
+            timer = nil
+        } else if timer == nil || timer?.timeInterval != pollingInterval {
+            let faster = timer.map { pollingInterval < $0.timeInterval } ?? true
+            startPolling(readImmediately: faster)
+        }
     }
 
     private var pollingInterval: TimeInterval {
-        // Thermal protection is independent of the window's visibility. The SMC is
-        // sampled at the same one-second cadence whether the app is frontmost,
-        // covered, or hidden, so automatic rules always have the same response time.
-        1.0
+        // Automatic rules always have the same one-second response time, whether the
+        // window is visible or not. Without them only the menu bar needs new values.
+        (isRulesEngineEnabled && isAuthorized) || isInterfaceVisible ? 1.0 : 3.0
     }
-    
+
+    /// Whether a window or the menu currently shows live values.
+    private var isInterfaceVisible: Bool { (isWindowVisible && selectedPage != .settings) || isMenuOpen }
+    private(set) var isWindowVisible = false
+    private var isMenuOpen = false
+
+    func setWindowVisible(_ visible: Bool) {
+        guard visible != isWindowVisible else { return }
+        isWindowVisible = visible
+        interfaceVisibilityChanged()
+    }
+
+    private func observeMenus() {
+        for (name, isOpen) in [
+            (NSMenu.didBeginTrackingNotification, true),
+            (NSMenu.didEndTrackingNotification, false)
+        ] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                self?.isMenuOpen = isOpen
+                self?.interfaceVisibilityChanged()
+            }
+        }
+    }
+
+    private func interfaceVisibilityChanged() {
+        if isInterfaceVisible { publishLiveReading() }
+        restartPollingIfNeeded()
+    }
+
+    private func publishLiveReading() {
+        if fans != live.fans { fans = live.fans }
+        if cpuTemp != live.temperatures[.cpu] { cpuTemp = live.temperatures[.cpu] }
+        if gpuTemp != live.temperatures[.gpu] { gpuTemp = live.temperatures[.gpu] }
+        if batteryTemp != live.temperatures[.battery] { batteryTemp = live.temperatures[.battery] }
+        if displayedHistory != tempHistory { displayedHistory = tempHistory }
+    }
+
     func updateStatus() {
-        let path = helperPath
-        guard FileManager.default.fileExists(atPath: path), !isStatusUpdateInProgress else { return }
+        guard !isStatusUpdateInProgress else { return }
         isStatusUpdateInProgress = true
-        
-        DispatchQueue.global(qos: .default).async {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: path)
-            task.arguments = ["get"]
-            
-            let pipe = Pipe()
-            task.standardOutput = pipe
-            task.standardError = pipe
-            
-            do {
-                try task.run()
-                task.waitUntilExit()
-                
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                if let decoded = try? JSONDecoder().decode(SystemStatusJSON.self, from: data) {
-                    DispatchQueue.main.async {
-                        self.fans = decoded.fans
-                        self.cpuTemp = self.acceptTemperature(
-                            decoded.cpuTemp,
-                            previous: self.cpuTemp,
-                            sensor: .cpu
-                        )
-                        self.gpuTemp = self.acceptTemperature(
-                            decoded.gpuTemp,
-                            previous: self.gpuTemp,
-                            sensor: .gpu
-                        )
-                        self.batteryTemp = self.acceptTemperature(
-                            decoded.batteryTemp,
-                            previous: self.batteryTemp,
-                            sensor: .battery
-                        )
-                        self.isPollingActive = true
-                        self.evaluateRules()
-                        self.recordHistoryIfNeeded()
-                        self.isStatusUpdateInProgress = false
-                    }
-                } else {
-                    DispatchQueue.main.async {
-                        self.isStatusUpdateInProgress = false
-                    }
+
+        // Sensors are read in this process. Starting the helper for every reading cost
+        // far more energy than the reading itself; it is needed only to change speeds.
+        smcQueue.async { [weak self, smc] in
+            let status = SystemStatusReader.read(from: smc)
+            let conditions = PowerConditions.current()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isStatusUpdateInProgress = false
+                if conditions != self.powerConditions {
+                    self.powerConditions = conditions
+                    self.updateActiveProfile()
+                    self.liveDidChange.send()
                 }
-            } catch {
-                print("Status fetch failed: \(error)")
-                DispatchQueue.main.async {
-                    self.isStatusUpdateInProgress = false
-                }
+                self.accept(status ?? SystemStatusJSON(fans: [], cpuTemp: nil, gpuTemp: nil, batteryTemp: nil))
             }
         }
     }
-    
+
+    private func accept(_ status: SystemStatusJSON) {
+        var reading = Reading(fans: status.fans)
+        for (sensor, value) in [
+            (TriggerRule.SensorType.cpu, status.cpuTemp), (.gpu, status.gpuTemp), (.battery, status.batteryTemp)
+        ] {
+            reading.temperatures[sensor] = sanitizer.acceptTemperature(value, previous: live.temperatures[sensor], sensor: sensor)
+        }
+        if reading != live {
+            live = reading
+            liveDidChange.send()
+        }
+        if wasRuleApplied {
+            for fan in reading.fans {
+                modeMismatchCounts[fan.id] = fan.isManual ? 0 : modeMismatchCounts[fan.id, default: 0] + 1
+                if modeMismatchCounts[fan.id, default: 0] >= 3 { lastSetSpeedPercent = nil }
+            }
+        }
+        adoptAbandonedControl(of: status.fans)
+        evaluateRules()
+        history.recordHistoryIfNeeded(temperatures: live.temperatures, fans: live.fans)
+        if isInterfaceVisible || (!hasPublishedReading && (!reading.fans.isEmpty || !reading.temperatures.isEmpty)) {
+            publishLiveReading()
+            hasPublishedReading = true
+        }
+    }
+
     func setFanMode(fanId: Int, mode: Int, speed: Int? = nil) {
-        let path = helperPath
-        guard FileManager.default.fileExists(atPath: path) else { return }
-        
-        DispatchQueue.global(qos: .userInitiated).async {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: path)
-            
-            var args = ["set", "\(fanId)", "\(mode)"]
-            if mode == 1, let spd = speed {
-                args.append("\(spd)")
-            }
-            task.arguments = args
-            
-            do {
-                try task.run()
-                task.waitUntilExit()
-                DispatchQueue.main.async {
-                    self.updateStatus()
-                }
-            } catch {
-                print("Set fan failed: \(error)")
-            }
+        helper.set(fan: fanId, mode: mode, speed: speed) { [weak self] success in
+            DispatchQueue.main.async { if success { self?.updateStatus() } }
         }
     }
-    
+
+    /// Finish releasing profile ownership before applying an explicit command. If a
+    /// reset fails, the next poll retries it and retains the latest user action.
+    private func performUserAction(_ action: @escaping () -> Void) {
+        pendingUserAction = action
+        helper.cancelPending()
+        if isRulesEngineEnabled { isRulesEngineEnabled = false }
+        if wasRuleApplied || controlRequestPending {
+            releaseRuleControl()
+        } else {
+            pendingUserAction = nil
+            action()
+        }
+    }
+
     func changeFanMode(fanId: Int, mode: Int) {
+        performUserAction { [weak self] in self?.applyUserFanMode(fanId: fanId, mode: mode) }
+    }
+
+    private func applyUserFanMode(fanId: Int, mode: Int) {
         if linkedFans {
             for fan in fans {
                 let targetSpeed = mode == 1 ? fan.minSpeed : nil
@@ -350,6 +402,10 @@ class FanViewModel: ObservableObject {
     }
     
     func changeFanSpeed(fanId: Int, speed: Int) {
+        performUserAction { [weak self] in self?.applyUserFanSpeed(fanId: fanId, speed: speed) }
+    }
+
+    private func applyUserFanSpeed(fanId: Int, speed: Int) {
         if linkedFans {
             for fan in fans {
                 // Ensure we don't exceed the bounds of each specific fan
@@ -362,247 +418,106 @@ class FanViewModel: ObservableObject {
     }
     
     func resetAll() {
-        let path = helperPath
-        guard FileManager.default.fileExists(atPath: path) else { return }
-        
-        DispatchQueue.global(qos: .userInitiated).async {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: path)
-            task.arguments = ["reset"]
-            
-            do {
-                try task.run()
-                task.waitUntilExit()
-                DispatchQueue.main.async {
-                    self.updateStatus()
+        performUserAction { [weak self] in self?.resetUserFans() }
+    }
+
+    private func resetUserFans() {
+        helper.reset { [weak self] success in
+            DispatchQueue.main.async {
+                if success {
+                    self?.updateStatus()
                 }
-            } catch {
-                print("Reset failed: \(error)")
             }
         }
     }
-    
+
     func setAllToPercentage(_ pct: Double) {
-        let path = helperPath
-        guard FileManager.default.fileExists(atPath: path) else { return }
-        
-        for fan in fans {
-            let range = Double(fan.maxSpeed - fan.minSpeed)
-            let targetSpeed = Double(fan.minSpeed) + range * pct
-            setFanMode(fanId: fan.id, mode: 1, speed: Int(targetSpeed))
-        }
+        performUserAction { [weak self] in self?.applyUserPercentage(pct) }
     }
-    
-    func saveRules() {
-        if let encoded = try? JSONEncoder().encode(rules) {
-            UserDefaults.standard.set(encoded, forKey: "triggerRules")
-        }
-    }
-    
-    func loadRules() {
-        isRulesEngineEnabled = UserDefaults.standard.bool(forKey: "isRulesEngineEnabled")
-        if let data = UserDefaults.standard.data(forKey: "triggerRules"),
-           let decoded = try? JSONDecoder().decode([TriggerRule].self, from: data) {
-            self.rules = decoded
-        } else {
-            self.rules = [
-                TriggerRule(isEnabled: false, sensor: .cpu, thresholdTemp: 75.0, targetSpeedPercent: 80.0),
-                TriggerRule(isEnabled: false, sensor: .battery, thresholdTemp: 40.0, targetSpeedPercent: 60.0)
-            ]
+
+    private func applyUserPercentage(_ pct: Double) {
+        for fan in live.fans {
+            let fraction = min(max(pct.isFinite ? pct : 0, 0), 1)
+            let speed = Int(Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction)
+            setFanMode(fanId: fan.id, mode: 1, speed: speed)
         }
     }
 
-    private func loadResponseSettings() {
-        let defaults = UserDefaults.standard
-        if defaults.object(forKey: "maximumCommandRiseRatePercentPerSecond") != nil {
-            maximumCommandRiseRatePercentPerSecond = defaults.double(
-                forKey: "maximumCommandRiseRatePercentPerSecond"
-            )
-        }
-        if defaults.object(forKey: "maximumCommandFallRatePercentPerSecond") != nil {
-            maximumCommandFallRatePercentPerSecond = defaults.double(
-                forKey: "maximumCommandFallRatePercentPerSecond"
-            )
-        }
-        if defaults.object(forKey: "coolingTemperatureHysteresis") != nil {
-            coolingTemperatureHysteresis = defaults.double(forKey: "coolingTemperatureHysteresis")
-        }
-        if defaults.object(forKey: "minimumCommandChangePercent") != nil {
-            minimumCommandChangePercent = defaults.double(forKey: "minimumCommandChangePercent")
-        }
-        if defaults.object(forKey: "coolingConfirmationSeconds") != nil {
-            coolingConfirmationSeconds = defaults.double(forKey: "coolingConfirmationSeconds")
-        }
-    }
-
-    private func resetRuleResponse() {
-        filteredRuleTargetPercent = nil
-        deadbandedRuleTargetPercent = nil
-        lastRuleEvaluationDate = nil
-        heldControlTemperatures.removeAll()
-        clearCoolingConfirmation()
-    }
-
-    /// Lets temperature increases through immediately, but holds the last accepted
-    /// temperature while cooling until it has fallen by the selected deadband. This
-    /// avoids small sensor fluctuations repeatedly reducing and restoring fan demand.
-    private func temperatureForFanControl(
-        _ temperature: Double,
-        sensor: TriggerRule.SensorType
-    ) -> Double {
-        guard let heldTemperature = heldControlTemperatures[sensor] else {
-            heldControlTemperatures[sensor] = temperature
-            return temperature
-        }
-
-        let hysteresis = max(coolingTemperatureHysteresis, 0)
-        if temperature >= heldTemperature || temperature <= heldTemperature - hysteresis {
-            heldControlTemperatures[sensor] = temperature
-            return temperature
-        }
-
-        return heldTemperature
-    }
-
-    /// Ignores small demand changes before they reach the command-rate limiter.
-    /// Downward changes also need a sustained lower thermal demand, which avoids
-    /// releasing fan speed for a short-lived dip in CPU or GPU power.
-    private func deadbandedRuleTarget(toward desiredPercent: Double, now: Date) -> Double {
-        guard let previous = deadbandedRuleTargetPercent else {
-            deadbandedRuleTargetPercent = desiredPercent
-            clearCoolingConfirmation()
-            return desiredPercent
-        }
-
-        if desiredPercent >= emergencyBypassPercent {
-            deadbandedRuleTargetPercent = desiredPercent
-            clearCoolingConfirmation()
-            return desiredPercent
-        }
-
-        let change = desiredPercent - previous
-        if change >= 0 {
-            // A renewed thermal demand cancels any pending cooling release.
-            clearCoolingConfirmation()
-            if change >= minimumCommandChangePercent {
-                deadbandedRuleTargetPercent = desiredPercent
+    private func releaseRuleControl() {
+        guard wasRuleApplied, !controlRequestPending else { return }
+        controlRequestPending = true
+        helper.reset { [weak self] success in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.controlRequestPending = false
+                if success {
+                    self.wasRuleApplied = false
+                    self.lastSetSpeedPercent = nil
+                    self.response.resetRuleResponse()
+                    self.modeMismatchCounts.removeAll()
+                    let action = self.pendingUserAction
+                    self.pendingUserAction = nil
+                    action?()
+                    self.restartPollingIfNeeded()
+                }
             }
-            return deadbandedRuleTargetPercent ?? desiredPercent
         }
-
-        // A thermal recovery that reverses before being confirmed starts the
-        // confirmation interval again, even if it remains below the current target.
-        if let pendingTarget = pendingCoolingTargetPercent,
-           desiredPercent > pendingTarget {
-            pendingCoolingTargetPercent = desiredPercent
-            coolingConfirmationStartDate = now
-        }
-
-        guard abs(change) >= minimumCommandChangePercent else {
-            return previous
-        }
-
-        let confirmationInterval = max(coolingConfirmationSeconds, 0)
-        guard confirmationInterval > 0 else {
-            deadbandedRuleTargetPercent = desiredPercent
-            clearCoolingConfirmation()
-            return desiredPercent
-        }
-
-        if pendingCoolingTargetPercent == nil {
-            pendingCoolingTargetPercent = desiredPercent
-            coolingConfirmationStartDate = now
-            return previous
-        }
-
-        pendingCoolingTargetPercent = min(pendingCoolingTargetPercent ?? desiredPercent, desiredPercent)
-        guard let startDate = coolingConfirmationStartDate,
-              now.timeIntervalSince(startDate) >= confirmationInterval else {
-            return previous
-        }
-
-        let confirmedTarget = pendingCoolingTargetPercent ?? desiredPercent
-        deadbandedRuleTargetPercent = confirmedTarget
-        clearCoolingConfirmation()
-        return confirmedTarget
     }
 
-    private func clearCoolingConfirmation() {
-        pendingCoolingTargetPercent = nil
-        coolingConfirmationStartDate = nil
+    private func applyRuleControl(_ percent: Double) {
+        guard !controlRequestPending, !live.fans.isEmpty else { return }
+        controlRequestPending = true
+        // Keep ownership even after a partial failure, so a later tick can reset it.
+        wasRuleApplied = true
+        var remaining = live.fans.count
+        var allSucceeded = true
+        for fan in live.fans {
+            let speed = Int(Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * min(max(percent, 0), 100) / 100)
+            helper.set(fan: fan.id, mode: 1, speed: speed) { [weak self] success in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    allSucceeded = allSucceeded && success
+                    remaining -= 1
+                    if remaining == 0 {
+                        self.controlRequestPending = false
+                        self.lastSetSpeedPercent = allSucceeded && self.isRulesEngineEnabled ? percent : nil
+                        if allSucceeded { self.modeMismatchCounts.removeAll() }
+                    }
+                }
+            }
+        }
     }
 
-    /// Moves the automatic command at a bounded, predictable rate. This is a
-    /// slew-rate limiter, rather than a time-constant filter: it gives the same
-    /// maximum command change per second for a small or large temperature step.
-    /// Heating uses a higher configurable rate than cooling by default, so the
-    /// controller can react promptly to load while releasing fan speed gently.
-    private func filteredRuleTarget(toward desiredPercent: Double, now: Date) -> Double {
-        defer { lastRuleEvaluationDate = now }
-
-        guard let previous = filteredRuleTargetPercent,
-              let previousDate = lastRuleEvaluationDate else {
-            // Apply the first demand immediately; this is the conservative choice.
-            filteredRuleTargetPercent = desiredPercent
-            return desiredPercent
-        }
-
-        // Do not delay a high-speed safety request.
-        if desiredPercent >= emergencyBypassPercent {
-            filteredRuleTargetPercent = desiredPercent
-            return desiredPercent
-        }
-
-        let elapsed = max(now.timeIntervalSince(previousDate), 0.01)
-        let change = desiredPercent - previous
-        let maximumRate = change >= 0
-            ? maximumCommandRiseRatePercentPerSecond
-            : maximumCommandFallRatePercentPerSecond
-        let maximumChange = max(maximumRate, 0.1) * elapsed
-        let filtered = previous + min(max(change, -maximumChange), maximumChange)
-
-        filteredRuleTargetPercent = filtered
-        return filtered
-    }
-    
     func evaluateRules() {
-        guard isRulesEngineEnabled else { return }
-        
-        var maxTargetPercent: Double? = nil
-        
-        for rule in rules where rule.isEnabled {
-            guard let measuredTemp = getTempFor(sensor: rule.sensor) else { continue }
-            let currentTemp = temperatureForFanControl(measuredTemp, sensor: rule.sensor)
-            
-            if rule.ruleType == .threshold {
-                if currentTemp >= rule.thresholdTemp {
-                    if maxTargetPercent == nil || rule.targetSpeedPercent > maxTargetPercent! {
-                        maxTargetPercent = rule.targetSpeedPercent
-                    }
-                }
-            } else if rule.ruleType == .curve {
-                if currentTemp >= rule.minTemp {
-                    let range = rule.maxTemp - rule.minTemp
-                    let tempDiff = currentTemp - rule.minTemp
-                    let speedDiff = rule.maxSpeedPercent - rule.minSpeedPercent
-                    
-                    var calculatedPercent = rule.minSpeedPercent
-                    if range > 0 {
-                        let ratio = min(max(tempDiff / range, 0.0), 1.0)
-                        calculatedPercent = rule.minSpeedPercent + ratio * speedDiff
-                    }
-                    
-                    if maxTargetPercent == nil || calculatedPercent > maxTargetPercent! {
-                        maxTargetPercent = calculatedPercent
-                    }
-                }
-            }
+        guard isAuthorized else { return }
+        guard isRulesEngineEnabled else { releaseRuleControl(); return }
+        guard !controlRequestPending else { return }
+        if activeProfile?.mode == .system { releaseRuleControl(); return }
+        response.maximumCommandRiseRatePercentPerSecond = maximumCommandRiseRatePercentPerSecond
+        response.maximumCommandFallRatePercentPerSecond = maximumCommandFallRatePercentPerSecond
+        response.coolingTemperatureHysteresis = coolingTemperatureHysteresis
+        response.minimumCommandChangePercent = minimumCommandChangePercent
+        response.coolingConfirmationSeconds = coolingConfirmationSeconds
+        response.heldControlTemperatures = response.heldControlTemperatures.filter { live.temperatures[$0.key] != nil }
+
+        // Update the hysteresis state of every sensor on every pass. With the
+        // first-match policy a later rule may be skipped for a long time, and it must
+        // not resume from a temperature that was held back then.
+        var controlTemperatures: [TriggerRule.SensorType: Double] = [:]
+        for (sensor, measured) in live.temperatures {
+            controlTemperatures[sensor] = response.temperatureForFanControl(measured, sensor: sensor)
         }
-        
-        let desiredPercent = maxTargetPercent ?? 0.0
+        let decision = activeProfile.flatMap {
+            RuleEvaluator.decide(profile: $0, temperatures: controlTemperatures)
+        }
+        if activeRuleID != decision?.ruleID {
+            activeRuleID = decision?.ruleID
+        }
+
+        let desiredPercent = decision?.percent ?? 0.0
         let now = Date()
-        let stabilizedPercent = deadbandedRuleTarget(toward: desiredPercent, now: now)
-        let filteredPercent = filteredRuleTarget(toward: stabilizedPercent, now: now)
+        let stabilizedPercent = response.deadbandedRuleTarget(toward: desiredPercent, now: now)
+        let filteredPercent = response.filteredRuleTarget(toward: stabilizedPercent, now: now)
 
         // When all rules clear, ramp down to the physical fan minimum first, then
         // yield control back to macOS instead of switching to Auto abruptly.
@@ -613,15 +528,10 @@ class FanViewModel: ObservableObject {
                 lastSetSpeedPercent == nil ||
                 requiresEmergencyIncrease ||
                 abs(filteredPercent - lastSetSpeedPercent!) >= 0.1 {
-                setAllToPercentage(min(max(filteredPercent, 0.0), 100.0) / 100.0)
-                lastSetSpeedPercent = filteredPercent
-                wasRuleApplied = true
+                applyRuleControl(filteredPercent)
             }
         } else if wasRuleApplied {
-            resetAll()
-            wasRuleApplied = false
-            lastSetSpeedPercent = nil
-            resetRuleResponse()
+            releaseRuleControl()
         }
     }
     
@@ -645,141 +555,4 @@ class FanViewModel: ObservableObject {
     }
     
     // MARK: - Temperature History Management
-    private func temperatureBounds(for sensor: TriggerRule.SensorType) -> ClosedRange<Double> {
-        switch sensor {
-        case .cpu, .gpu:
-            return 10.0...115.0
-        case .battery:
-            return 5.0...70.0
-        }
-    }
-
-    private func maximumTemperatureStep(for sensor: TriggerRule.SensorType) -> Double {
-        switch sensor {
-        case .cpu, .gpu:
-            return 25.0
-        case .battery:
-            return 8.0
-        }
-    }
-
-    private func acceptTemperature(
-        _ candidate: Double?,
-        previous: Double?,
-        sensor: TriggerRule.SensorType
-    ) -> Double? {
-        guard let candidate,
-              candidate.isFinite,
-              temperatureBounds(for: sensor).contains(candidate) else {
-            return previous
-        }
-
-        // A read occurs every 1.5 seconds. Abrupt values are almost always a bad SMC
-        // key or a transient decoding failure, not a real silicon-temperature change.
-        if let previous,
-           abs(candidate - previous) > maximumTemperatureStep(for: sensor) {
-            return previous
-        }
-        return candidate
-    }
-
-    private func cleanHistory(_ records: [TempRecord]) -> [TempRecord] {
-        var previousCPU: Double? = nil
-        var previousGPU: Double? = nil
-        var previousBattery: Double? = nil
-
-        return records.map { record in
-            let cpu = cleanHistoricalTemperature(record.cpu, previous: &previousCPU, sensor: .cpu)
-            let gpu = cleanHistoricalTemperature(record.gpu, previous: &previousGPU, sensor: .gpu)
-            let battery = cleanHistoricalTemperature(record.battery, previous: &previousBattery, sensor: .battery)
-            let fanTargetPercent = record.fanTargetPercent.flatMap { candidate in
-                candidate.isFinite && (0.0...100.0).contains(candidate) ? candidate : nil
-            }
-            return TempRecord(
-                id: record.id,
-                timestamp: record.timestamp,
-                cpu: cpu,
-                gpu: gpu,
-                battery: battery,
-                fanTargetPercent: fanTargetPercent
-            )
-        }
-    }
-
-    private func cleanHistoricalTemperature(
-        _ candidate: Double?,
-        previous: inout Double?,
-        sensor: TriggerRule.SensorType
-    ) -> Double? {
-        guard let candidate,
-              candidate.isFinite,
-              temperatureBounds(for: sensor).contains(candidate) else {
-            return nil
-        }
-        if let previous,
-           abs(candidate - previous) > maximumTemperatureStep(for: sensor) {
-            return nil
-        }
-        previous = candidate
-        return candidate
-    }
-
-    private func recordHistoryIfNeeded() {
-        let now = Date()
-        
-        // Ensure we have at least one valid reading
-        guard cpuTemp != nil || gpuTemp != nil || batteryTemp != nil else { return }
-        
-        if let lastTime = lastHistoryRecordTime {
-            // Only record every 30 seconds to avoid bloating
-            guard now.timeIntervalSince(lastTime) >= 30.0 else { return }
-        }
-        
-        let record = TempRecord(
-            timestamp: now,
-            cpu: cpuTemp,
-            gpu: gpuTemp,
-            battery: batteryTemp,
-            fanTargetPercent: highestFanTargetPercent()
-        )
-        tempHistory.append(record)
-        lastHistoryRecordTime = now
-        
-        pruneHistory()
-        saveHistory()
-    }
-
-    /// The history graph has one fan-target series. When fans differ, record the
-    /// highest SMC target percentage so the trace remains conservative and useful
-    /// for comparing thermal demand with the strongest commanded cooling response.
-    private func highestFanTargetPercent() -> Double? {
-        fans.compactMap { fan -> Double? in
-            let range = fan.maxSpeed - fan.minSpeed
-            guard range > 0 else { return nil }
-            let percentage = 100.0 * Double(fan.targetSpeed - fan.minSpeed) / Double(range)
-            return min(max(percentage, 0.0), 100.0)
-        }
-        .max()
-    }
-    
-    private func pruneHistory() {
-        let cutoff = Date().addingTimeInterval(-historyRetentionInterval)
-        tempHistory.removeAll { $0.timestamp < cutoff }
-    }
-    
-    private func saveHistory() {
-        if let encoded = try? JSONEncoder().encode(tempHistory) {
-            UserDefaults.standard.set(encoded, forKey: "tempHistory")
-        }
-    }
-    
-    private func loadHistory() {
-        if let data = UserDefaults.standard.data(forKey: "tempHistory"),
-           let decoded = try? JSONDecoder().decode([TempRecord].self, from: data) {
-            let cutoff = Date().addingTimeInterval(-historyRetentionInterval)
-            self.tempHistory = cleanHistory(decoded).filter { $0.timestamp >= cutoff }
-            self.lastHistoryRecordTime = self.tempHistory.last?.timestamp
-            saveHistory()
-        }
-    }
 }

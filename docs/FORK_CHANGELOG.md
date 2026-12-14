@@ -6,6 +6,16 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.0
+
+- Adapt the dashboard to available fans and sensors on notebooks, desktops and fanless Macs. Distinguish unavailable fan data from a reported count of zero.
+- Replace the dashboard rotor with a stationary SF Symbol and linear gauge. Skip fan grid updates for temperature-only changes, avoid sorting ordered chart samples again and refresh the time axis after sleep.
+- Handle slider adjustments that arrive without a drag-end event. Avoid a repeated IOKit allocation on Macs without a battery.
+- Add exact Wi-Fi SSID and saved-place conditions with radii from 100 m to 5 km. Grant location access separately on each Mac. Missing readings cannot satisfy these conditions.
+- Extend iCloud Drive sync to profile control, pinned profiles, linked fans, chart, Dock, update and login preferences. Apply login changes locally in Settings.
+
+**Before syncing:** Update all Macs to 2.3.0. Older clients cannot read the new settings format. Saved Wi-Fi names and coordinates are readable in iCloud Drive’s `Fan Control/Settings.json`. Pinning a profile overrides automatic conditions on synced Macs. Live observations and permissions remain local.
+
 ## 2.2.5
 
 - Reduce monitoring frequency on battery, in Low Power Mode and when the app is inactive. Keep the one-second interval for active control and pending writes.

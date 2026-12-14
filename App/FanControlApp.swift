@@ -14,10 +14,20 @@ struct FanControlApp: App {
         UpdateController.shared.willReplaceApp = { viewModel.releaseFansBeforeExit() }
         appDelegate.releaseFans = { viewModel.releaseFansBeforeExit() }
         UpdateController.shared.startAutomaticChecks()
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "startAtLogin") == nil {
+            defaults.set(viewModel.isAutoStart, forKey: "startAtLogin")
+        }
         CloudSync.shared.prepare = { viewModel.saveProfiles() }
         CloudSync.shared.didApplySettings = {
             viewModel.loadProfiles()
             viewModel.loadResponseSettings()
+            let linked = defaults.bool(forKey: "linkedFans")
+            if viewModel.linkedFans != linked { viewModel.linkedFans = linked }
+            let accessory = defaults.bool(forKey: "runInAccessoryMode")
+            if viewModel.runInAccessoryMode != accessory { viewModel.runInAccessoryMode = accessory }
+            let checks = defaults.object(forKey: "checksForUpdates") as? Bool ?? true
+            if UpdateController.shared.checksAutomatically != checks { UpdateController.shared.checksAutomatically = checks }
         }
         CloudSync.shared.start()
     }

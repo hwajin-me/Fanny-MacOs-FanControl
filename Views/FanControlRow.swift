@@ -17,13 +17,26 @@ struct FanControlRow: View, Equatable {
     // The device is authoritative outside an active drag. In particular the
     // target can change in the same reading that inserts the manual controls.
     @State private var dragTarget: Double?
+    @State private var dragging = false
+
+    private func commitTarget() {
+        guard let target = dragTarget else { return }
+        dragTarget = nil
+        guard fan.isManual, authorized, pendingMode == nil else { return }
+        viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.clamped(to: speedRange).rounded()))
+    }
+
+    private func cancelEdit() {
+        dragTarget = nil
+        dragging = false
+    }
+
     private var sliderVal: Double { Self.displayTarget(fan, drag: dragTarget) }
 
     static func displayTarget(_ fan: FanJSON, drag: Double?) -> Double {
         let range = Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed))
         return (drag ?? Double(fan.targetSpeed)).clamped(to: range)
     }
-    @AppStorage(MenuBarOptions.Key.fanStyle) private var fanStyle = FanStyle.round
 
     init(fan: FanJSON, viewModel: FanViewModel) {
         self.fan = fan
@@ -41,7 +54,7 @@ struct FanControlRow: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 16) {
-                FanGauge(style: fanStyle, percent: Int((fan.speedRatio * 100).rounded()))
+                FanGauge(percent: Int((fan.speedRatio * 100).rounded()))
                     .equatable()
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -50,7 +63,7 @@ struct FanControlRow: View, Equatable {
                         .lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(verbatim: "\(fan.currentSpeed)")
-                            .font(.system(size: 30, weight: .semibold, design: .rounded))
+                            .font(.system(size: 27, weight: .medium))
                             .monospacedDigit()
                         Text("RPM")
                             .font(.callout)
@@ -109,10 +122,15 @@ struct FanControlRow: View, Equatable {
                     ) {
                         Text("Target Speed")
                     } onEditingChanged: { editing in
-                        guard !editing, let target = dragTarget else { return }
-                        dragTarget = nil
-                        guard fan.isManual, pendingMode == nil else { return }
-                        viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.clamped(to: speedRange).rounded()))
+                        dragging = editing
+                        if !editing { commitTarget() }
+                    }
+                    // Keyboard and accessibility writes may omit the drag-end callback.
+                    .task(id: dragging ? nil : dragTarget) {
+                        guard let target = dragTarget, !dragging else { return }
+                        do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
+                        guard !Task.isCancelled, !dragging, dragTarget == target else { return }
+                        commitTarget()
                     }
                     .labelsHidden()
                     .accessibilityValue(Text(verbatim: L10n.format("%d RPM", Int(sliderVal.rounded()))))
@@ -138,9 +156,9 @@ struct FanControlRow: View, Equatable {
         .card()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(fan.name)
-        .onChange(of: fan.isManual) { _ in dragTarget = nil }
-        .onChange(of: pendingMode) { _ in dragTarget = nil }
-        .onDisappear { dragTarget = nil }
+        .onChange(of: fan.isManual) { _ in cancelEdit() }
+        .onChange(of: pendingMode) { _ in cancelEdit() }
+        .onDisappear { cancelEdit() }
     }
 
     private var speedPercentage: Double {
@@ -152,6 +170,7 @@ struct FanControlRow: View, Equatable {
 
     private func presetButton(_ title: String, _ fraction: Double) -> some View {
         Button {
+            cancelEdit()
             let target = (Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction).clamped(to: speedRange)
             viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.rounded()))
         } label: {

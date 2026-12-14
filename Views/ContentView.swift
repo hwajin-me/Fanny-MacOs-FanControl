@@ -65,7 +65,7 @@ struct ContentView: View {
     @ViewBuilder
     private var detail: some View {
         switch viewModel.selectedPage {
-        case .dashboard: DashboardView(viewModel: viewModel, readings: viewModel.windowReadings)
+        case .dashboard: DashboardView(viewModel: viewModel, readings: viewModel.windowReadings.dashboard)
         case .rules: RulesEngineView(viewModel: viewModel, readings: viewModel.windowReadings)
         case .menuBar: MenuBarSettingsView(viewModel: viewModel, readings: viewModel.windowReadings)
         case .settings: SettingsView(viewModel: viewModel)
@@ -77,37 +77,32 @@ struct ContentView: View {
 
 struct DashboardView: View {
     @ObservedObject var viewModel: FanViewModel
-    @ObservedObject var readings: FanViewModel.WindowReadings
+    @ObservedObject var readings: FanViewModel.DashboardReadings
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if !viewModel.isAuthorized {
+                if !viewModel.isAuthorized && !readings.fans.isEmpty {
                     AuthorizationCard(viewModel: viewModel)
                 }
 
-                if readings.value.fans.isEmpty {
-                    VStack(spacing: 12) {
-                        if !readings.value.temperatures.isEmpty {
-                            Image(systemName: "fanblades.slash")
-                                .font(.title2)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                            Text("No controllable fans found.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ProgressView()
-                            Text("Reading SMC registers...")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                if readings.fans.isEmpty {
+                    Group {
+                        switch readings.state {
+                        case .loading:
+                            ProgressView("Reading SMC registers...")
+                        case .fanless:
+                            Label("No fans reported by this Mac", systemImage: "thermometer.medium")
+                        case .unavailable, .available:
+                            Label("Fan data unavailable", systemImage: "questionmark.circle")
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 150)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .card()
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16, alignment: .top)], spacing: 16) {
-                        ForEach(readings.value.fans) { fan in
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 16, alignment: .top)], spacing: 16) {
+                        ForEach(readings.fans) { fan in
                             FanControlRow(fan: fan, viewModel: viewModel).equatable()
                         }
                     }
@@ -121,7 +116,7 @@ struct DashboardView: View {
                             .padding(.horizontal, 4)
                     }
 
-                    if viewModel.isAuthorized && readings.value.fans.count > 1 {
+                    if viewModel.isAuthorized && readings.fans.count > 1 {
                         Toggle(isOn: $viewModel.linkedFans) {
                             Label("Sync All Fans Together", systemImage: "link")
                         }
@@ -132,9 +127,12 @@ struct DashboardView: View {
                     }
                 }
 
-                TempHistoryChartView(history: readings.history)
-                    // Redraw the chart only for a new record, not for every reading.
-                    .equatable()
+                if !readings.sensors.isEmpty || !readings.fans.isEmpty {
+                    TempHistoryChartView(history: readings.history, sensors: readings.sensors,
+                                         hasFans: !readings.fans.isEmpty, timeBucket: readings.timeBucket).equatable()
+                } else if readings.state != .loading {
+                    Text("Temperature data unavailable").foregroundStyle(.secondary)
+                }
             }
             .padding(20)
         }
@@ -157,6 +155,7 @@ private struct StatusBar: View {
         ViewThatFits(in: .horizontal) {
             content(showsNames: true)
             content(showsNames: false)
+            content(showsNames: false, compact: true)
         }
         .font(.callout)
         .padding(.horizontal, 18)
@@ -164,9 +163,9 @@ private struct StatusBar: View {
         .glassSurface(in: Capsule())
     }
 
-    private func content(showsNames: Bool) -> some View {
+    private func content(showsNames: Bool, compact: Bool = false) -> some View {
         HStack(spacing: showsNames ? 16 : 12) {
-            ForEach(TriggerRule.SensorType.allCases, id: \.self) { sensor in
+            ForEach(TriggerRule.SensorType.allCases.filter { readings.dashboard.sensors.contains($0) }, id: \.self) { sensor in
                 HStack(spacing: 7) {
                     Image(systemName: sensor.icon)
                         .foregroundStyle(.secondary)
@@ -188,11 +187,17 @@ private struct StatusBar: View {
                 .accessibilityValue(accessibleTemperature(of: sensor))
             }
             Spacer(minLength: 0)
-            Label(controlStatus.text, systemImage: controlStatus.icon)
+            if compact {
+                Image(systemName: controlStatus.icon)
+                    .accessibilityLabel(controlStatus.text)
+                    .help(controlStatus.text)
+            } else {
+                Label(controlStatus.text, systemImage: controlStatus.icon)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(controlStatus.text)
+            }
         }
     }
 
@@ -205,6 +210,7 @@ private struct StatusBar: View {
     }
 
     private var controlStatus: (text: String, icon: String) {
+        if readings.value.fans.isEmpty { return (L10n.text("Monitoring"), "waveform.path.ecg") }
         if !viewModel.isAuthorized {
             return (L10n.text("Authorization Required"), "lock")
         }
@@ -264,6 +270,7 @@ struct AuthorizationCard: View {
 // MARK: - Settings
 
 struct SettingsView: View {
+    @AppStorage("startAtLogin") private var loginPreference = false
     @ObservedObject var viewModel: FanViewModel
 
     var body: some View {
@@ -274,6 +281,16 @@ struct SettingsView: View {
                     get: { viewModel.isAutoStart },
                     set: { viewModel.toggleAutoStart($0) }
                 ))
+                if loginPreference != viewModel.isAutoStart {
+                    HStack {
+                        Text(loginPreference ? LocalizedStringKey("Shared preference: start at login") : "Shared preference: do not start at login")
+                        Spacer()
+                        Button("Apply on this Mac") { viewModel.toggleAutoStart(loginPreference) }
+                    }
+                }
+                if viewModel.loginChangeFailed {
+                    Text("Check Login Items in System Settings and try again.").foregroundStyle(.secondary)
+                }
                 Toggle(isOn: $viewModel.runInAccessoryMode) {
                     Text("Run in accessory mode")
                     Text("Hides the Dock icon. Fan Control stays available in the menu bar.")

@@ -1,10 +1,16 @@
 import Foundation
 import CoreFoundation
 
-/// The settings that all Macs of one user share, as a JSON document. Values that belong to
-/// one Mac stay out: whether profile control is on, the pinned profile and the history.
+/// Share preferences, never permission grants, live observations or history.
 struct SettingsSnapshot: Equatable {
-    static let version = 1
+    // Older readers must not silently drop network/place constraints.
+    static let version = 2
+    private var legacy = false
+    private static let addedKeys: Set<String> = [
+        "pinnedProfile", "temperatureHistoryDisplayWindow", "isRulesEngineEnabled",
+        "linkedFans", "runInAccessoryMode", "checksForUpdates", "startAtLogin",
+        "showCPUHistory", "showGPUHistory", "showBatteryHistory", "showFanTargetHistory"
+    ]
     static let jsonKeys: Set<String> = ["fanProfiles"]
     /// The ranges that the settings page offers. Values outside of them could keep the fans
     /// from following the temperature.
@@ -13,9 +19,12 @@ struct SettingsSnapshot: Equatable {
         "coolingTemperatureHysteresis": 0...5, "minimumCommandChangePercent": 1...5, "coolingConfirmationSeconds": 0...15
     ]
     static let textKeys: Set<String> = [
+        "pinnedProfile", "temperatureHistoryDisplayWindow",
         "menuBarIcon", "fanStyle", "menuBarColor", "menuBarCustomColor", "menuBarSpeedFormat", "menuBarFanSource"
     ]
     static let flagKeys: Set<String> = [
+        "isRulesEngineEnabled", "linkedFans", "runInAccessoryMode", "checksForUpdates", "startAtLogin",
+        "showCPUHistory", "showGPUHistory", "showBatteryHistory", "showFanTargetHistory",
         "menuBarAnimates", "menuBarAnimatesOnBattery", "menuBarShowsFanSpeed",
         "menuBarShowsCPUTemp", "menuBarShowsGPUTemp", "menuBarShowsBatteryTemp"
     ]
@@ -58,6 +67,7 @@ struct SettingsSnapshot: Equatable {
               let values = document["settings"] as? [String: Any] else { throw Failure.unreadable }
         guard version <= Self.version else { throw Failure.newerVersion }
         var snapshot = Self(settings: [:])
+        snapshot.legacy = version == 1
         for (key, value) in values where keys.contains(key) {
             if let range = numberRanges[key] {
                 guard let raw = value as? NSNumber, CFGetTypeID(raw) != CFBooleanGetTypeID(),
@@ -70,6 +80,7 @@ struct SettingsSnapshot: Equatable {
             case _ where jsonKeys.contains(key): isValid = containsDefaultProfile(value)
             case _ where flagKeys.contains(key):
                 isValid = (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+            case "pinnedProfile": isValid = (value as? String).flatMap(UUID.init(uuidString:)) != nil
             default: isValid = value is String
             }
             guard isValid else { throw Failure.unreadable }
@@ -103,6 +114,7 @@ struct SettingsSnapshot: Equatable {
 
     func apply(to defaults: UserDefaults) {
         for key in Self.keys {
+            if legacy && Self.addedKeys.contains(key) { continue }
             switch settings[key] {
             case nil: defaults.removeObject(forKey: key)
             case let value? where Self.jsonKeys.contains(key):

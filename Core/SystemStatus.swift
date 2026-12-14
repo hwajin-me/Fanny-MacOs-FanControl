@@ -32,6 +32,7 @@ struct SystemStatusJSON: Codable {
     let cpuTemp: Double?
     let gpuTemp: Double?
     let batteryTemp: Double?
+    var reportedFanCount: Int? = nil
 }
 
 enum SystemStatusReader {
@@ -61,12 +62,18 @@ enum SystemStatusReader {
         return Int(mode)
     }
 
-    /// Reading needs no special privileges. SMC serializes access to its connection. Returns nil when the SMC does not report a fan count.
-    static func read(from smc: SMC) -> SystemStatusJSON? {
-        guard let fanCount = smc.getValue("FNum"), fanCount.isFinite,
-              (0...10).contains(fanCount) else { return nil }
+    static func count(_ raw: Double?) -> Int? {
+        guard let raw, raw.isFinite, (0...10).contains(raw), raw.rounded() == raw else { return nil }
+        return Int(raw)
+    }
 
-        let fans = (0..<Int(fanCount)).compactMap { index -> FanJSON? in
+    /// Missing FNum must not suppress otherwise readable temperature sensors.
+    static func read(from smc: SMC, allowSensorOnly: Bool = false) -> SystemStatusJSON? {
+        let reported = count(smc.getValue("FNum"))
+        guard reported != nil || allowSensorOnly else { return nil }
+        let fanCount = reported ?? 0
+        let mask = fanCount > 0 ? smc.getValue("FS! ") : nil
+        let fans = (0..<fanCount).compactMap { index -> FanJSON? in
             guard let minimum = rpm(smc.getValue("F\(index)Mn")),
                   let maximum = rpm(smc.getValue("F\(index)Mx")), maximum > 0, maximum >= minimum else { return nil }
             return FanJSON(
@@ -76,7 +83,7 @@ enum SystemStatusReader {
                 minSpeed: minimum,
                 maxSpeed: maximum,
                 targetSpeed: rpm(smc.getValue("F\(index)Tg")) ?? 0,
-                mode: fanMode(index: index, mode: smc.getValue(smc.fanModeKey(index)), forcedMask: smc.getValue("FS! "))
+                mode: fanMode(index: index, mode: smc.getValue(smc.fanModeKey(index)), forcedMask: mask)
             )
         }
 
@@ -94,7 +101,8 @@ enum SystemStatusReader {
             // making the result depend on the first key that happens to respond.
             cpuTemp: cpuKeys.compactMap(validTemperature).max(),
             gpuTemp: gpuKeys.lazy.compactMap(validTemperature).first,
-            batteryTemp: batteryKeys.lazy.compactMap(validTemperature).first
+            batteryTemp: batteryKeys.lazy.compactMap(validTemperature).first,
+            reportedFanCount: reported
         )
     }
 }

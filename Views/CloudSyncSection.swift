@@ -11,7 +11,7 @@ struct CloudSyncSection: View {
                 set: { $0 ? sync.enable() : sync.disable() }
             )) {
                 Text("Sync settings with iCloud")
-                Text("Shares profiles, curves, response and menu bar settings between your Macs through iCloud Drive. Each Mac keeps its own switch for profile control.")
+                Text("Syncs settings, profile control, saved Wi-Fi names and locations in iCloud Drive. Permissions stay on each Mac.")
             }
             .confirmationDialog("iCloud already has settings", isPresented: $sync.needsChoice) {
                 Button("Use Settings from iCloud") { sync.finishEnabling(with: .cloud) }

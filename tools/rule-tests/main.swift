@@ -1,6 +1,7 @@
 // Checks for fan curves, rule selection and profiles. Run from the repository root:
 //   swiftc tools/rule-tests/main.swift Models/TriggerRule.swift Models/FanProfile.swift Core/PowerConditions.swift Core/ThermalController.swift -o .build/rule-tests && .build/rule-tests
 import Foundation
+import CoreLocation
 
 var failures = 0
 func check(_ condition: Bool, _ name: String) {
@@ -58,6 +59,27 @@ rule.isEnabled = false
 check(decide([rule], 95, .highest) == nil, "disabled rules are ignored")
 
 let fallback = FanProfile(id: FanProfile.defaultID, name: "Default", rules: [low])
+let place = ProfileContext.Place(latitude: 37, longitude: 127, radius: 500)
+let here = CLLocation(latitude: 37, longitude: 127)
+let away = CLLocation(latitude: 38, longitude: 127)
+check(!FanProfile.Conditions.validSSID("  ") && !FanProfile.Conditions.validSSID(String(repeating: "x", count: 33))
+      && FanProfile.Conditions.validSSID(" Studio "), "reject blank and oversize SSIDs without trimming valid names")
+let wifi = FanProfile.Conditions(ssid: "Studio")
+let both = FanProfile.Conditions(power: .adapter, ssid: "Studio", place: place)
+let office = ProfileContext(ssid: "Studio", location: here)
+check(wifi.matches(.init(), context: .init(ssid: "Studio")), "SSID works without a location fix")
+check(!wifi.matches(.init(), context: .init(ssid: "studio")), "SSID case matters")
+check(!wifi.matches(.init()), "unknown network never matches")
+check(both.matches(.init(), context: office), "place and network match")
+check(!both.matches(.init(isOnBattery: true), context: office), "power is also required")
+check(!both.matches(.init(), context: .init(ssid: "Studio", location: away)), "outside radius")
+check(!both.matches(.init(), context: .init(ssid: "Studio")), "missing location")
+check(!place.contains(CLLocation(coordinate: here.coordinate, altitude: 0, horizontalAccuracy: 700,
+                                verticalAccuracy: 0, timestamp: Date())), "insufficient accuracy")
+let oldConditions = try JSONDecoder().decode(FanProfile.Conditions.self, from:
+    Data(#"{"power":"any","lid":"any","onlyInLowPowerMode":false}"#.utf8))
+check(oldConditions == .init(), "older profiles require no network or location")
+check(!FanProfile.Conditions(lid: .open).matches(.init()), "a desktop has no open lid")
 let onBattery = FanProfile(name: "Battery", conditions: .init(power: .battery), mode: .system)
 let clamshell = FanProfile(name: "Lid", conditions: .init(power: .adapter, lid: .closed))
 let nearlyEmpty = FanProfile(name: "Low", conditions: .init(batteryAtMost: 20))

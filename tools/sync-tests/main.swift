@@ -30,13 +30,13 @@ check(read.snapshot == a && read.modified == date, "document round trip")
 read.snapshot.apply(to: second)
 check(SettingsSnapshot(defaults: second) == a, "applied settings match, whatever the JSON key order")
 check(second.object(forKey: "menuBarColor") == nil, "a value that is absent returns to its default")
-check(second.bool(forKey: "isRulesEngineEnabled"), "settings of this Mac are kept")
+check(!second.bool(forKey: "isRulesEngineEnabled"), "profile control follows shared settings")
 
 func refused(_ json: String) -> SettingsSnapshot.Failure? {
     do { _ = try SettingsSnapshot.decode(Data(json.utf8)); return nil } catch { return error as? SettingsSnapshot.Failure }
 }
 check(refused("{") == .unreadable, "damaged document")
-check(refused(#"{"version":2,"modified":1,"settings":{}}"#) == .newerVersion, "newer version")
+check(refused(#"{"version":3,"modified":1,"settings":{}}"#) == .newerVersion, "newer version")
 check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[]}}"#) == .unreadable, "no profiles")
 check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[{}]}}"#) == .unreadable, "no default profile")
 let high = try SettingsSnapshot.decode(Data(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5000}}"#.utf8))
@@ -61,6 +61,24 @@ for invalid in [
     #"{"version":1,"modified":1,"settings":{"menuBarAnimates":1}}"#,
     #"{"version":1,"modified":1,"settings":{"coolingConfirmationSeconds":true}}"#
 ] { check(refused(invalid) == .unreadable, "reject ambiguous JSON types: \(invalid)") }
+
+let shared = FanProfile(name: "Studio", conditions: .init(ssid: "Studio",
+    place: .init(latitude: 37.25, longitude: 127.23, radius: 500)))
+first.set(try JSONEncoder().encode([shared, FanProfile(id: FanProfile.defaultID, name: "Fallback")]), forKey: "fanProfiles")
+first.set(shared.id.uuidString, forKey: "pinnedProfile")
+for key in SettingsSnapshot.flagKeys { first.set(true, forKey: key) }
+first.set("twelveHours", forKey: "temperatureHistoryDisplayWindow")
+let full = SettingsSnapshot(defaults: first)
+let cloud = try SettingsSnapshot.decode(full.encode(modified: date)).snapshot
+cloud.apply(to: second)
+let restored = try JSONDecoder().decode([FanProfile].self, from: second.data(forKey: "fanProfiles")!)
+check(restored.first == shared && SettingsSnapshot(defaults: second) == full, "shared SSID, coordinates, radius and settings")
+check(second.string(forKey: "pinnedProfile") == shared.id.uuidString &&
+      second.string(forKey: "temperatureHistoryDisplayWindow") == "twelveHours" &&
+      ["linkedFans","isRulesEngineEnabled","checksForUpdates","runInAccessoryMode","startAtLogin","showGPUHistory"].allSatisfy { second.bool(forKey: $0) },
+      "sync profile selection and app preferences")
+high.snapshot.apply(to: second)
+check(second.bool(forKey: "isRulesEngineEnabled"), "v1 migration preserves previously local preferences")
 
 for name in ["a", "b", "c", "d"] { UserDefaults.standard.removePersistentDomain(forName: "fanny.sync-tests.\(name)") }
 

@@ -7,13 +7,36 @@ import ServiceManagement
 class FanViewModel: ObservableObject {
     // Navigation, application commands and profile editors do not need every
     // RPM change. Only the visible live pages subscribe to this object.
+    final class DashboardReadings: ObservableObject {
+        @Published private(set) var fans: [FanJSON] = []
+        @Published private(set) var state = FanAvailability.loading
+        @Published private(set) var timeBucket = Int(Date().timeIntervalSince1970 / 30)
+        @Published private(set) var sensors: Set<TriggerRule.SensorType> = []
+        @Published private(set) var history: [TempRecord] = []
+
+        func update(_ reading: Reading, records: [TempRecord], now: Date = Date()) {
+            let bucket = Int(now.timeIntervalSince1970 / 30)
+            if timeBucket != bucket { timeBucket = bucket }
+            if fans != reading.fans { fans = reading.fans }
+            if state != reading.availability { state = reading.availability }
+            if !sensors.isSuperset(of: reading.temperatures.keys) { sensors.formUnion(reading.temperatures.keys) }
+            if history != records { history = records }
+        }
+    }
+
+    enum FanAvailability {
+        case loading, unavailable, fanless, available
+    }
+
     final class WindowReadings: ObservableObject {
+        let dashboard = DashboardReadings()
         let objectWillChange = ObservableObjectPublisher()
         private(set) var value = Reading()
         private(set) var history: [TempRecord] = []
         private(set) var power = PowerConditions()
 
         func update(_ reading: Reading, history records: [TempRecord], power conditions: PowerConditions) {
+            dashboard.update(reading, records: records)
             guard value != reading || history != records || power != conditions else { return }
             objectWillChange.send()
             value = reading
@@ -29,6 +52,7 @@ class FanViewModel: ObservableObject {
     /// The latest reading, used by the rules and the menu bar label.
     struct Reading: Equatable {
         var fans: [FanJSON] = []
+        var availability = FanAvailability.loading
         var temperatures: [TriggerRule.SensorType: Double] = [:]
     }
     private(set) var live = Reading()
@@ -46,11 +70,14 @@ class FanViewModel: ObservableObject {
             restartPollingIfNeeded()
         }
     }
-    @Published var linkedFans: Bool = false
+    @Published var linkedFans = UserDefaults.standard.bool(forKey: "linkedFans") {
+        didSet { UserDefaults.standard.set(linkedFans, forKey: "linkedFans") }
+    }
     @Published var selectedPage: AppPage = .dashboard {
         didSet { interfaceVisibilityChanged() }
     }
     @Published var errorMessage: String? = nil
+    @Published var loginChangeFailed = false
     @Published var isAutoStart: Bool = SMAppService.mainApp.status == .enabled
     @Published var runInAccessoryMode: Bool = UserDefaults.standard.bool(forKey: "runInAccessoryMode") {
         didSet {
@@ -86,6 +113,7 @@ class FanViewModel: ObservableObject {
         }
     }
     @Published var activeProfileID: UUID?
+    let contextMonitor = ProfileContextMonitor()
     private(set) var powerConditions = PowerConditions.current()
 
     /// The rule currently deciding the fan speed, for highlighting it in the list.
@@ -203,6 +231,7 @@ class FanViewModel: ObservableObject {
     }
 
     init() {
+        contextMonitor.changed = { [weak self] in self?.updateActiveProfile() }
         checkAuthorization()
         loadProfiles()
         loadResponseSettings()
@@ -226,6 +255,7 @@ class FanViewModel: ObservableObject {
             self.live.temperatures.removeAll()
             self.response.resetRuleResponse()
             self.sanitizer = TemperatureSanitizer()
+            self.contextMonitor.reset()
             self.smcQueue.async { self.smc.refreshAfterWake() }
             self.modeMismatchCounts.removeAll()
             self.updateStatus()
@@ -312,8 +342,8 @@ class FanViewModel: ObservableObject {
 
     private var refreshPolicy: RefreshPolicy {
         RefreshPolicy(power: powerConditions, visible: isInterfaceVisible, active: NSApp?.isActive == true,
-                      asleep: screensSleeping, profileEnabled: isProfileControlRunning,
-                      controlling: isProfileControlRunning && activeProfile?.mode != .system,
+                      asleep: screensSleeping, profileEnabled: isProfileControlRunning && live.availability != .fanless,
+                      controlling: isProfileControlRunning && live.availability != .fanless && activeProfile?.mode != .system,
                       manual: manualControlRequested || live.fans.contains(where: \.isManual),
                       pending: wasRuleApplied || controlRequestPending || userControlPending > 0 ||
                           pendingUserAction != nil || needsControlReset)
@@ -391,7 +421,7 @@ class FanViewModel: ObservableObject {
         // Sensors are read in this process. Starting the helper for every reading cost
         // far more energy than the reading itself; it is needed only to change speeds.
         smcQueue.async { [weak self, smc] in
-            let status = SystemStatusReader.read(from: smc)
+            let status = SystemStatusReader.read(from: smc, allowSensorOnly: true)
             let conditions = PowerConditions.current()
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -410,9 +440,12 @@ class FanViewModel: ObservableObject {
 
     private func accept(_ status: SystemStatusJSON, powerChanged: Bool) {
         var reading = Reading(fans: status.fans)
+        reading.availability = !status.fans.isEmpty ? .available :
+            (status.reportedFanCount == 0 ? .fanless : .unavailable)
         for (sensor, value) in [
             (TriggerRule.SensorType.cpu, status.cpuTemp), (.gpu, status.gpuTemp), (.battery, status.batteryTemp)
         ] {
+            if sensor == .battery && powerConditions.batteryLevel == nil { continue }
             reading.temperatures[sensor] = sanitizer.acceptTemperature(value, previous: live.temperatures[sensor], sensor: sensor)
         }
         var feedback = modeFeedback
@@ -437,6 +470,7 @@ class FanViewModel: ObservableObject {
             manualControlRequested = false
         }
         adoptManualFans(status.fans)
+        contextMonitor.refresh(profiles: profiles, automatic: isProfileControlRunning && pinnedProfileID == nil && hasFans)
         evaluateRules()
         restartPollingIfNeeded()
         history.recordHistoryIfNeeded(temperatures: live.temperatures, fans: live.fans)
@@ -694,6 +728,8 @@ class FanViewModel: ObservableObject {
             }
         } catch { }
         isAutoStart = SMAppService.mainApp.status == .enabled
+        loginChangeFailed = isAutoStart != newValue
+        if !loginChangeFailed { UserDefaults.standard.set(newValue, forKey: "startAtLogin") }
     }
     
     // MARK: - Temperature History Management

@@ -15,6 +15,9 @@ check(SystemStatusReader.fanMode(index: 0, mode: .nan, forcedMask: .infinity) ==
 check(SystemStatusReader.rpm(.nan) == nil && SystemStatusReader.rpm(.infinity) == nil, "nonfinite RPM does not trap")
 check(SystemStatusReader.rpm(-1) == nil && SystemStatusReader.rpm(1e30) == nil, "invalid RPM is rejected")
 check(SystemStatusReader.rpm(2500.5) == 2500 && SystemStatusReader.rpm(0) == 0, "valid RPM is decoded")
+check(SystemStatusReader.count(0) == 0 && SystemStatusReader.count(nil) == nil &&
+      SystemStatusReader.count(1.5) == nil && SystemStatusReader.count(.nan) == nil &&
+      SystemStatusReader.count(2) == 2, "zero fans is distinct from unreadable fan count")
 let store = TempHistoryStore()
 let records = [50.0, 90, 91, 92].enumerated().map { index, temperature in
     TempRecord(timestamp: Date(timeIntervalSince1970: Double(index) * 30), cpu: temperature, gpu: nil, battery: nil)

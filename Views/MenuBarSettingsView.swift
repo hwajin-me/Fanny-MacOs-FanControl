@@ -197,13 +197,13 @@ struct MenuBarSettingsView: View {
     }
 }
 
-/// Chooses the blade shape used in the menu bar and on the dashboard.
+/// Chooses the blade shape used in the menu bar.
 struct FanStylePicker: View {
     @AppStorage(MenuBarOptions.Key.fanStyle) private var fanStyle = FanStyle.round
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        LabeledContent("Fan style") {
+        LabeledContent("Menu bar fan style") {
             HStack(spacing: 8) {
                 ForEach(FanStyle.allCases) { style in
                     let selected = style == fanStyle

@@ -1,4 +1,24 @@
 import Foundation
+import CoreLocation
+
+struct ProfileContext: Equatable {
+    var ssid: String?
+    var location: CLLocation?
+
+    struct Place: Codable, Equatable {
+        let latitude: Double
+        let longitude: Double
+        var radius: Int
+
+        func contains(_ fix: CLLocation?) -> Bool {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            guard CLLocationCoordinate2DIsValid(center), (100...5000).contains(radius),
+                  let fix, CLLocationCoordinate2DIsValid(fix.coordinate),
+                  (0...Double(radius)).contains(fix.horizontalAccuracy) else { return false }
+            return fix.distance(from: CLLocation(latitude: latitude, longitude: longitude)) <= Double(radius)
+        }
+    }
+}
 
 // MARK: - Fan Profiles
 
@@ -28,7 +48,19 @@ struct FanProfile: Identifiable, Codable, Equatable {
         /// Matches while the charge is at or below this percentage.
         var batteryAtMost: Int?
 
-        func matches(_ state: PowerConditions) -> Bool {
+        var ssid: String?
+        var place: ProfileContext.Place?
+
+        static func validSSID(_ name: String) -> Bool {
+            (1...32).contains(name.utf8.count) && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        func matches(_ state: PowerConditions, context: ProfileContext = .init()) -> Bool {
+            if let ssid {
+                guard Self.validSSID(ssid), let current = context.ssid,
+                      ssid.utf8.elementsEqual(current.utf8) else { return false }
+            }
+            if let place, !place.contains(context.location) { return false }
             switch power {
             case .any: break
             case .battery: guard state.isOnBattery else { return false }
@@ -36,8 +68,8 @@ struct FanProfile: Identifiable, Codable, Equatable {
             }
             switch lid {
             case .any: break
-            case .open: guard !state.isLidClosed else { return false }
-            case .closed: guard state.isLidClosed else { return false }
+            case .open: guard state.isLidClosed == false else { return false }
+            case .closed: guard state.isLidClosed == true else { return false }
             }
             if onlyInLowPowerMode, !state.isLowPowerMode { return false }
             if let batteryAtMost {
@@ -113,11 +145,11 @@ struct Lossy<Value: Decodable>: Decodable {
 enum ProfileSelector {
     /// The pinned profile if there is one, otherwise the first enabled profile from the
     /// top whose conditions are met, otherwise the default profile.
-    static func select(from profiles: [FanProfile], pinned: UUID?, state: PowerConditions) -> FanProfile? {
+    static func select(from profiles: [FanProfile], pinned: UUID?, state: PowerConditions, context: ProfileContext = .init()) -> FanProfile? {
         if let pinned, let profile = profiles.first(where: { $0.id == pinned && $0.isEnabled }) {
             return profile
         }
-        return profiles.first { !$0.isDefault && $0.isEnabled && $0.conditions.matches(state) }
+        return profiles.first { !$0.isDefault && $0.isEnabled && $0.conditions.matches(state, context: context) }
             ?? profiles.first(where: \.isDefault)
     }
 }

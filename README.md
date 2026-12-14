@@ -21,7 +21,13 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.2.5](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.5)
+## What’s new in [2.3.0](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.0)
+
+- The dashboard adapts to fanless Macs and desktops. Static fan symbols and linear gauges show speed, and temperature-only updates skip the fan grid.
+- Choose profiles by exact Wi-Fi name, distance from a saved place, or both. [Set up automatic profiles](#hardware-and-automatic-profiles).
+- [iCloud sync](#icloud-settings) now includes saved conditions, profile control, pinned profiles and app preferences. Update all Macs before editing shared settings.
+
+### Power improvements in [2.2.5](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.5)
 
 When Fan Control is only monitoring your Mac, it reads sensors less often on battery. The dashboard updates every two seconds on battery and every three seconds in Low Power Mode. With the window hidden, monitoring runs every six or ten seconds respectively.
 
@@ -33,7 +39,7 @@ The dashboard now shows the target reported by each fan as soon as it enters Man
 
 ### Dashboard improvements in 2.2.3
 
-- The dashboard uses static fan blades and a live RPM gauge. Menu bar animation remains optional.
+- The dashboard uses a stationary SF Symbol, a linear gauge and live RPM. Menu bar animation remains optional.
 - Auto and Manual show the requested choice immediately. **Changing fan mode…** stays visible until the helper finishes and the app reads the mode back. If confirmation fails, check the reported mode before retrying.
 - Long history charts draw fewer points while preserving peaks and lows. Move the pointer across the chart to inspect the original samples.
 
@@ -64,7 +70,7 @@ A simpler four-blade icon makes Fan Control easier to spot in the Dock. The menu
 | Let macOS decide | Choose **Reset All to Auto**. For a profile that hands control back to macOS, choose **Managed by macOS**. |
 | Set a temporary speed | Open **Manual** in either menu and choose 20%, 40%, 50%, 80% or 100%. These presets apply to all fans and turn off profile control. Use the dashboard to adjust fans individually or link them. |
 | Follow a temperature curve | In **Profiles & Rules**, add a fan curve, choose the sensor, and drag points or enter exact values in the table. Enable **Control fans with profiles**. |
-| Switch automatically | Set conditions for power source, lid position, battery level or Low Power Mode. Choose **Automatic** in the profile picker to remove a manual pin. |
+| Switch automatically | Set conditions for power source, lid position, battery level, Low Power Mode, Wi-Fi network or location. Choose **Automatic** in the profile picker to remove a manual pin. |
 
 Manual percentages describe the range between each fan’s minimum and maximum RPM. For example, 50% on a fan with a 2,000–6,000 RPM range targets 4,000 RPM.
 
@@ -92,7 +98,17 @@ Display speeds as RPM, compact numbers, or percentages. Choose a fan, ring, dot,
 
 </details>
 
-To share profiles, curves, response settings and menu bar preferences, turn on **Settings → Sync settings with iCloud** on each Mac. Sync is off by default. It uses `iCloud Drive/Fan Control/Settings.json`. Each Mac keeps its own **Control fans with profiles** switch, so you can review synced rules before enabling them.
+### Hardware and automatic profiles
+
+The dashboard follows hardware readings. A Mac mini or Mac Studio shows the available fans and sensors without a battery placeholder. On a fanless Mac, available temperatures and their history remain visible without fan controls. Unreadable fan data is reported separately.
+
+Under **Profiles & Rules**, edit a non-default profile. Enter the exact Wi-Fi name or use **Check Wi-Fi**, then choose the detected network. To set a radius of 100 m to 5 km, choose **Find my location → Save this place**. Allow Location Services on each Mac. In **Automatic**, all conditions on a profile must match. An unavailable network or missing, stale or imprecise location cannot satisfy its condition. Pinning a profile overrides conditions.
+
+### iCloud settings
+
+Enable **Settings → Sync settings with iCloud** on each Mac. The readable JSON document at `iCloud Drive/Fan Control/Settings.json` includes **saved SSIDs, place coordinates and radii**, profiles, rules, control enablement, pinned profile, response, linked fans, menu bar, chart, login, Dock and update preferences. Enabling profile control or pinning a profile can affect other authorized Macs. Live readings, current location, sensor history and macOS permissions stay local. When a shared login preference differs, choose **Apply on this Mac** in Settings to change local registration. macOS may require approval.
+
+Update all Macs before editing shared settings. The app reads older documents and writes version 2 so older versions cannot silently ignore Wi-Fi or location conditions.
 
 ## Uninstall
 

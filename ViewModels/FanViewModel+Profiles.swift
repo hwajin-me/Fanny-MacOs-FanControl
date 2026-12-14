@@ -84,7 +84,8 @@ extension FanViewModel {
     }
 
     func updateActiveProfile() {
-        let id = ProfileSelector.select(from: profiles, pinned: pinnedProfileID, state: powerConditions)?.id
+        let id = ProfileSelector.select(from: profiles, pinned: pinnedProfileID, state: powerConditions,
+                                        context: contextMonitor.current)?.id
         guard id != activeProfileID else { return }
         activeProfileID = id
         // A cooling request of the previous profile must not be confirmed for this one.
@@ -106,7 +107,8 @@ extension FanViewModel {
         isLoadingProfiles = true
         defer { isLoadingProfiles = false }
         let defaults = UserDefaults.standard
-        isRulesEngineEnabled = defaults.bool(forKey: "isRulesEngineEnabled")
+        let enabled = defaults.bool(forKey: "isRulesEngineEnabled")
+        if isRulesEngineEnabled != enabled { isRulesEngineEnabled = enabled }
 
         var loaded = defaults.data(forKey: "fanProfiles")
             .flatMap { try? JSONDecoder().decode([Lossy<FanProfile>].self, from: $0) }?
@@ -134,6 +136,7 @@ extension FanViewModel {
             fallback.policy = policy
         }
         profiles = loaded + [fallback]
+        pinnedProfileID = defaults.string(forKey: "pinnedProfile").flatMap(UUID.init(uuidString:))
         // Another Mac can have removed the profile that is being edited here.
         if !profiles.contains(where: { $0.id == editedProfileID }) { editedProfileID = FanProfile.defaultID }
         if let pinned = pinnedProfileID, !profiles.contains(where: { $0.id == pinned && $0.isEnabled }) {

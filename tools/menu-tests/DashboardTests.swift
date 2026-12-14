@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 enum DashboardTests {
     @MainActor static func run() {
@@ -6,6 +7,27 @@ enum DashboardTests {
             FanJSON(id: id, name: "Fan", currentSpeed: 3000, minSpeed: 1000,
                     maxSpeed: 6000, targetSpeed: 3000, mode: mode)
         }
+        let dashboard = FanViewModel.DashboardReadings()
+        let start = Date(timeIntervalSince1970: Double(dashboard.timeBucket) * 30)
+        var changes = 0
+        let subscription = dashboard.objectWillChange.sink { changes += 1 }
+        for count in [0, 1, 2, 4, 8] {
+            let fans = (0..<count).map { fan($0, mode: 0) }
+            dashboard.update(.init(fans: fans, availability: fans.isEmpty ? .fanless : .available,
+                                   temperatures: [.cpu: 42]), records: [], now: start)
+            precondition(dashboard.fans.count == count && dashboard.sensors == [.cpu])
+        }
+        changes = 0
+        for i in 0..<1000 {
+            dashboard.update(.init(fans: dashboard.fans, availability: .available,
+                                   temperatures: [.cpu: Double(i % 100)]), records: [], now: start)
+        }
+        precondition(changes == 0)
+        dashboard.update(.init(fans: dashboard.fans, availability: .available,
+                               temperatures: [.cpu: 99]), records: [], now: start.addingTimeInterval(60))
+        precondition(changes == 1)
+        subscription.cancel()
+        print("ok   0/1/2/4/8 fans, 1000 temperature changes without fan grid publications")
         for (old, maximum) in [(1522, 5348), (1643, 5776)] {
             let auto = FanJSON(id: 0, name: "Fan", currentSpeed: old, minSpeed: 1499,
                                maxSpeed: maximum, targetSpeed: old, mode: 0)

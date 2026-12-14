@@ -17,10 +17,21 @@ struct RulesEngineView: View {
                 }
 
                 header
+                if viewModel.profiles.contains(where: {
+                    $0.isEnabled && !$0.isDefault && ($0.conditions.ssid != nil || $0.conditions.place != nil)
+                }) {
+                    LocationAccessNotice(monitor: viewModel.contextMonitor)
+                }
+                if readings.power.isLidClosed == nil && viewModel.profiles.contains(where: {
+                    $0.isEnabled && !$0.isDefault && $0.conditions.lid != .any
+                }) {
+                    Label("Lid conditions cannot match on a Mac without lid data.", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
                 ProfileList(viewModel: viewModel)
                 // Bound to one ID and rebuilt for another: a text field that stores its value
                 // late, when it loses the focus, can then never reach a different profile.
-                ProfileEditor(profile: viewModel.binding(forProfile: viewModel.editedProfileID))
+                ProfileEditor(monitor: viewModel.contextMonitor, profile: viewModel.binding(forProfile: viewModel.editedProfileID))
                     .id(viewModel.editedProfileID)
 
                 if viewModel.editedProfile.mode == .rules {

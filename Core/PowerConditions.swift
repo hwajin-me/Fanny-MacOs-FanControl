@@ -7,7 +7,7 @@ struct PowerConditions: Equatable {
     var isOnBattery = false
     /// Remaining charge in percent, or nil on a Mac without a battery.
     var batteryLevel: Int?
-    var isLidClosed = false
+    var isLidClosed: Bool?
     var isLowPowerMode = false
 
     /// Cheap enough to call with every sensor reading: no process is started and no
@@ -29,11 +29,12 @@ struct PowerConditions: Equatable {
             }
         }
 
+        guard result.batteryLevel != nil else { return result }
         // A null port selects the default one on every supported macOS version.
         let root = IOServiceGetMatchingService(0, IOServiceMatching("IOPMrootDomain"))
         if root != 0 {
             let closed = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)
-            result.isLidClosed = closed?.takeRetainedValue() as? Bool ?? false
+            result.isLidClosed = closed?.takeRetainedValue() as? Bool
             IOObjectRelease(root)
         }
         return result

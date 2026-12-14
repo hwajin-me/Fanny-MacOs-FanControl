@@ -2,10 +2,10 @@ import SwiftUI
 import Charts
 
 struct TempHistoryChartView: View, Equatable {
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.history == rhs.history }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.timeBucket == rhs.timeBucket && lhs.sensors == rhs.sensors && lhs.hasFans == rhs.hasFans && lhs.history == rhs.history }
 
     /// Read in `body`, so that the chart follows appearance changes although
-    /// its history, the only value compared above, is still the same.
+    /// its history and available hardware are unchanged.
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -47,6 +47,9 @@ struct TempHistoryChartView: View, Equatable {
     }
 
     let history: [TempRecord]
+    let sensors: Set<TriggerRule.SensorType>
+    let hasFans: Bool
+    let timeBucket: Int
 
     @State private var hoveredTime: Date? = nil
     @AppStorage("temperatureHistoryDisplayWindow") private var timeWindowRawValue = TimeWindow.twoHours.rawValue
@@ -72,7 +75,7 @@ struct TempHistoryChartView: View, Equatable {
         if showCPUHistory { sensors.append(.cpu) }
         if showGPUHistory { sensors.append(.gpu) }
         if showBatteryHistory { sensors.append(.battery) }
-        return sensors
+        return sensors.filter { self.sensors.contains($0) }
     }
 
     // Creating a formatter is slow, and one is needed for every movement of the pointer.
@@ -118,7 +121,7 @@ struct TempHistoryChartView: View, Equatable {
 
         func prepare(_ records: [TempRecord], series: [ChartSeries], duration: TimeInterval, now: Date) {
             guard records != history || series != selection || duration != interval ||
-                    now.timeIntervalSince(end) >= 30 || now < end else { return }
+                    Int(now.timeIntervalSince1970 / 30) != Int(end.timeIntervalSince1970 / 30) || now < end else { return }
             history = records
             selection = series
             interval = duration
@@ -142,7 +145,7 @@ struct TempHistoryChartView: View, Equatable {
                 }
             }
             maximum = ceil(maximum / 5) * 5
-            for kind in series { points[kind]?.sort { $0.time < $1.time } }
+            // TempHistoryStore sorts on load and appends in timestamp order.
             marks = points.mapValues(Self.envelope)
         }
 
@@ -184,7 +187,7 @@ struct TempHistoryChartView: View, Equatable {
         // The graph is a rolling window ending at the present moment, rather
         // than a calendar-day view beginning at midnight.
         let displayedSeries = selectedSensors.map(ChartSeries.sensor)
-            + (showFanTargetHistory ? [.fanTarget] : [])
+            + (hasFans && showFanTargetHistory ? [.fanTarget] : [])
         let _ = cache.prepare(history, series: displayedSeries, duration: selectedTimeWindow.interval, now: Date())
         let now = cache.end
         let windowStart = now.addingTimeInterval(-selectedTimeWindow.interval)
@@ -202,7 +205,7 @@ struct TempHistoryChartView: View, Equatable {
 
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Temperature & fan target history")
+                Text(hasFans ? LocalizedStringKey("Temperature & fan target history") : "Temperature history")
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -221,19 +224,27 @@ struct TempHistoryChartView: View, Equatable {
 
             HStack(spacing: 10) {
                 Color.clear.frame(width: summaryLabelWidth, height: 1)
-                sensorToggle(.cpu, isOn: $showCPUHistory)
+                if sensors.contains(.cpu) {
+                    sensorToggle(.cpu, isOn: $showCPUHistory)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                sensorToggle(.gpu, isOn: $showGPUHistory)
+                }
+                if sensors.contains(.gpu) {
+                    sensorToggle(.gpu, isOn: $showGPUHistory)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                sensorToggle(.battery, isOn: $showBatteryHistory)
+                }
+                if sensors.contains(.battery) {
+                    sensorToggle(.battery, isOn: $showBatteryHistory)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                fanTargetToggle
+                }
+                if hasFans {
+                    fanTargetToggle
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
             }
             // Match the inset of the value rows below so the columns line up.
             .padding(.horizontal, 8)
 
-            if selectedSensors.isEmpty && !showFanTargetHistory {
+            if selectedSensors.isEmpty && !(hasFans && showFanTargetHistory) {
                 emptyState(
                     icon: "chart.xyaxis.line",
                     message: "Select one or more series to display their history."
@@ -252,10 +263,18 @@ struct TempHistoryChartView: View, Equatable {
                         .minimumScaleFactor(0.7)
                         .frame(width: summaryLabelWidth, alignment: .leading)
 
-                    inspectionColumn(for: .sensor(.cpu), in: inspectionPoints)
-                    inspectionColumn(for: .sensor(.gpu), in: inspectionPoints)
-                    inspectionColumn(for: .sensor(.battery), in: inspectionPoints)
-                    inspectionColumn(for: .fanTarget, in: inspectionPoints)
+                    if sensors.contains(.cpu) {
+                        inspectionColumn(for: .sensor(.cpu), in: inspectionPoints)
+                    }
+                    if sensors.contains(.gpu) {
+                        inspectionColumn(for: .sensor(.gpu), in: inspectionPoints)
+                    }
+                    if sensors.contains(.battery) {
+                        inspectionColumn(for: .sensor(.battery), in: inspectionPoints)
+                    }
+                    if hasFans {
+                        inspectionColumn(for: .fanTarget, in: inspectionPoints)
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
@@ -269,17 +288,25 @@ struct TempHistoryChartView: View, Equatable {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(width: summaryLabelWidth, alignment: .leading)
-                    periodRangeColumn(for: .sensor(.cpu), points: marks[.sensor(.cpu)])
-                    periodRangeColumn(for: .sensor(.gpu), points: marks[.sensor(.gpu)])
-                    periodRangeColumn(for: .sensor(.battery), points: marks[.sensor(.battery)])
-                    periodRangeColumn(for: .fanTarget, points: marks[.fanTarget])
+                    if sensors.contains(.cpu) {
+                        periodRangeColumn(for: .sensor(.cpu), points: marks[.sensor(.cpu)])
+                    }
+                    if sensors.contains(.gpu) {
+                        periodRangeColumn(for: .sensor(.gpu), points: marks[.sensor(.gpu)])
+                    }
+                    if sensors.contains(.battery) {
+                        periodRangeColumn(for: .sensor(.battery), points: marks[.sensor(.battery)])
+                    }
+                    if hasFans {
+                        periodRangeColumn(for: .fanTarget, points: marks[.fanTarget])
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color.primary.opacity(0.035))
                 .cornerRadius(6)
 
-                Text("Shared scale: temperature in °C; blue fan target in % (limited to 100%).")
+                Text(hasFans ? LocalizedStringKey("Shared scale: temperature in °C; blue fan target in % (limited to 100%).") : "Temperature in °C")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -297,7 +324,7 @@ struct TempHistoryChartView: View, Equatable {
                         }
                     }
 
-                    if showFanTargetHistory {
+                    if hasFans && showFanTargetHistory {
                         ForEach(marks[.fanTarget] ?? []) { point in
                             LineMark(
                                 x: .value(L10n.text("Time"), point.time),

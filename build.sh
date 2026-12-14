@@ -126,6 +126,10 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <string>$APP_EXECUTABLE</string>
     <key>CFBundleIdentifier</key>
     <string>com.pair.FanControl</string>
+    <key>NSLocationUsageDescription</key>
+    <string>Match fan profiles to your Wi-Fi network or a saved location.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Match fan profiles to your Wi-Fi network or a saved location.</string>
     <key>CFBundleName</key>
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>

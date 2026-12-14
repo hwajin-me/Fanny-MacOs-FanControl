@@ -1,36 +1,22 @@
 import SwiftUI
 
-/// The blades are static. Only the arc follows the measured RPM.
+/// A stationary symbol and a native level indicator. RPM is announced by the row.
 struct FanGauge: View, Equatable {
-    let style: FanStyle
     let percent: Int
 
     var body: some View {
-        ZStack {
-            Circle().stroke(.secondary.opacity(0.16), lineWidth: 5)
-            Circle()
-                .trim(from: 0, to: CGFloat(percent) / 100)
-                .stroke(Color(nsColor: FanPalette.color(forSpeedRatio: Double(percent) / 100)),
-                        style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            StaticBlades(style: style).equatable()
+        VStack(spacing: 10) {
+            Image(systemName: "fanblades")
+                .font(.system(size: 34, weight: .light))
+                .foregroundStyle(.secondary)
+            Gauge(value: Double(percent), in: 0...100) { Text("RPM") }
+                .gaugeStyle(.linearCapacity)
+                .labelsHidden()
+                .controlSize(.small)
+                .tint(.accentColor)
         }
-        .frame(width: 80, height: 80)
+        .frame(width: 54)
+        .transaction { $0.animation = nil }
         .accessibilityHidden(true)
-    }
-
-    private struct StaticBlades: View, Equatable {
-        let style: FanStyle
-
-        var body: some View {
-            let center = CGPoint(x: 32, y: 32)
-            ZStack {
-                Path(FanArtwork.blades(style: style, center: center, radius: 31,
-                                       count: style.bladeCount(small: false)))
-                Path(FanArtwork.circle(center: center, radius: 31 * style.hubRatio))
-            }
-            .foregroundStyle(.secondary)
-            .frame(width: 64, height: 64)
-        }
     }
 }

@@ -265,6 +265,8 @@ extension FanProfile {
         }
         if conditions.onlyInLowPowerMode { parts.append(L10n.text("Low Power Mode")) }
         if let level = conditions.batteryAtMost { parts.append(L10n.format("Battery ≤ %d%%", level)) }
+        if let ssid = conditions.ssid { parts.append("Wi-Fi · " + ssid) }
+        if let place = conditions.place { parts.append(L10n.text("Location") + " · " + String(place.radius) + " m") }
         return parts.isEmpty ? L10n.text("Always") : parts.joined(separator: " + ")
     }
 }
@@ -272,6 +274,7 @@ extension FanProfile {
 // MARK: - Profile Editor
 
 struct ProfileEditor: View {
+    @ObservedObject var monitor: ProfileContextMonitor
     @Binding var profile: FanProfile
 
     var body: some View {
@@ -284,6 +287,7 @@ struct ProfileEditor: View {
                     .font(.headline)
                     .frame(maxWidth: 320)
                 conditions
+                ContextConditionsEditor(conditions: $profile.conditions, monitor: monitor)
                 Divider()
             }
 

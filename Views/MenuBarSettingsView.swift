@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct MenuBarSettingsView: View {
@@ -16,8 +17,10 @@ struct MenuBarSettingsView: View {
     @AppStorage(MenuBarOptions.Key.showsGPU) private var showsGPU = false
     @AppStorage(MenuBarOptions.Key.showsBattery) private var showsBattery = false
 
-    /// Closing the window only hides it, so the preview has to stop by itself.
-    @State private var isWindowVisible = true
+    /// Stop the preview timer when the app is inactive or the display sleeps.
+    @State private var isAppActive = NSApp.isActive
+    @State private var isScreenAsleep = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var options: MenuBarOptions {
         MenuBarOptions(
@@ -35,6 +38,9 @@ struct MenuBarSettingsView: View {
                     preview(content, scheme: .light)
                     preview(content, scheme: .dark)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Preview"))
+                .accessibilityValue(Text(verbatim: content.title ?? content.icon.label))
                 .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
             } header: {
                 Text("Preview")
@@ -101,7 +107,18 @@ struct MenuBarSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onReceive(viewModel.$isWindowVisible) { isWindowVisible = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            isAppActive = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            isAppActive = false
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification)) { _ in
+            isScreenAsleep = true
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification)) { _ in
+            isScreenAsleep = false
+        }
     }
 
     /// A fixed example keeps the format menu from changing while it is open.
@@ -110,14 +127,20 @@ struct MenuBarSettingsView: View {
     }
 
     private func preview(_ content: MenuBarOptions.Content, scheme: ColorScheme) -> some View {
-        HStack(spacing: 4) {
-            AnimatedMenuBarIcon(content: content, style: fanStyle, animates: animates && isWindowVisible)
+        let shouldAnimate = animates && viewModel.isWindowVisible && isAppActive && !isScreenAsleep
+        return HStack(spacing: 4) {
+            AnimatedMenuBarIcon(content: content, style: fanStyle, animates: shouldAnimate)
             if let title = content.title {
-                Text(verbatim: title).monospacedDigit().lineLimit(1)
+                Text(verbatim: title)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
+        .padding(.horizontal, 8)
         .font(.system(size: 13))
         .foregroundStyle(scheme == .dark ? Color.white : Color.black)
+        .environment(\.colorScheme, scheme)
         .frame(maxWidth: .infinity, minHeight: 30)
         .background(
             LinearGradient(
@@ -140,6 +163,7 @@ struct MenuBarSettingsView: View {
                 Group {
                     if let image = MenuBarIconRenderer.image(for: option, style: fanStyle, level: 0.65, color: color) {
                         Image(nsImage: image)
+                            .renderingMode(color == nil ? .template : .original)
                     } else {
                         Text(verbatim: "123").font(.system(size: 12, weight: .medium)).monospacedDigit()
                     }
@@ -147,6 +171,7 @@ struct MenuBarSettingsView: View {
                 .frame(height: 20)
                 Text(option.label).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
             }
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .contentShape(Rectangle())
@@ -156,10 +181,14 @@ struct MenuBarSettingsView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5)
+                    .strokeBorder(
+                        selected ? Color.accentColor : (contrast == .increased ? Color.primary.opacity(0.28) : .clear),
+                        lineWidth: selected ? 1.5 : 1
+                    )
             )
         }
         .buttonStyle(.plain)
+        .foregroundStyle(.primary)
         // Without this, every option would also be read as the app name of its image.
         .accessibilityLabel(option.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -169,6 +198,7 @@ struct MenuBarSettingsView: View {
 /// Chooses the blade shape used in the menu bar and on the dashboard.
 struct FanStylePicker: View {
     @AppStorage(MenuBarOptions.Key.fanStyle) private var fanStyle = FanStyle.round
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         LabeledContent("Fan style") {
@@ -181,6 +211,7 @@ struct FanStylePicker: View {
                         HStack(spacing: 6) {
                             if let image = MenuBarIconRenderer.image(for: .fan, style: style, color: nil) {
                                 Image(nsImage: image)
+                                    .renderingMode(.template)
                             }
                             Text(style.label).lineLimit(1)
                         }
@@ -188,7 +219,12 @@ struct FanStylePicker: View {
                         .padding(.vertical, 5)
                         .contentShape(Capsule())
                         .background(Capsule().fill(selected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05)))
-                        .overlay(Capsule().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                selected ? Color.accentColor : (contrast == .increased ? Color.primary.opacity(0.3) : .clear),
+                                lineWidth: selected ? 1.5 : 1
+                            )
+                        )
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.primary)
@@ -209,13 +245,16 @@ private struct AnimatedMenuBarIcon: View {
 
     var body: some View {
         let frames = MenuBarIconRenderer.frames(for: content, style: style)
+        let renderingMode: Image.TemplateRenderingMode = content.color == nil ? .template : .original
         if animates && !reduceMotion && frames.count > 1 {
             let interval = content.icon == .fan ? 1.0 / 7 : 0.75
             TimelineView(.periodic(from: .now, by: interval)) { context in
                 Image(nsImage: frames[Int(context.date.timeIntervalSinceReferenceDate / interval) % frames.count])
+                    .renderingMode(renderingMode)
             }
         } else if let image = frames.first {
             Image(nsImage: image)
+                .renderingMode(renderingMode)
         }
     }
 }

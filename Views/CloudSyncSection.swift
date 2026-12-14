@@ -31,9 +31,14 @@ struct CloudSyncSection: View {
                 LabeledContent("Last synced") { Text(date, style: .time) }
             case .failed(let message):
                 HStack {
-                    Text(message).foregroundStyle(.red)
+                    Text(message)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    if sync.isEnabled { Button("Try Again") { sync.sync() } }
+                    if sync.isEnabled {
+                        Button("Try Again") { sync.sync() }
+                            .fixedSize()
+                    }
                 }
             }
         } header: {

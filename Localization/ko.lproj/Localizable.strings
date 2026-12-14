@@ -1,6 +1,5 @@
 /* Korean */
 "%@ — %d RPM (%@)" = "%@ — %d RPM (%@)";
-"Applications" = "응용 프로그램";
 "Authorization Required" = "승인이 필요합니다";
 "Authorization rejected or failed." = "승인이 거부되었거나 실패했습니다.";
 "Auto" = "자동";
@@ -79,7 +78,7 @@
 "Animate icon" = "아이콘 애니메이션";
 "Animate on battery" = "배터리 사용 시 애니메이션";
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "애니메이션이 반복해서 프로세서를 깨웁니다. 저전력 모드에서는 항상 멈춥니다.";
-"Any" = "모두 허용";
+"Any" = "상관없음";
 "Appearance" = "모양";
 "Apple style" = "Apple 스타일";
 "Asks GitHub once a day for a newer version." = "새 버전이 있는지 하루에 한 번 GitHub에 확인합니다.";
@@ -168,7 +167,7 @@
 "Rule actions" = "규칙 동작";
 "Rules and curves" = "규칙 및 곡선";
 "Rules are checked from top to bottom. Requests of 90% or more always win, so that a higher rule cannot block protection from overheating." = "규칙은 위에서 아래로 확인합니다. 90% 이상의 요청은 항상 우선하므로 상위 규칙이 과열 보호를 막을 수 없습니다.";
-"Run in accessory mode" = "보조기능 모드로 실행";
+"Run in accessory mode" = "액세서리 모드로 실행";
 "Sensor" = "센서";
 "Settings" = "설정";
 "Shows or hides the rule editor" = "규칙 편집기를 표시하거나 가립니다";
@@ -221,3 +220,10 @@
 "Checking for updates…" = "업데이트 확인 중…";
 "Downloading…" = "다운로드 중…";
 "Installing…" = "설치 중…";
+"Collapsed" = "접힘";
+"Expanded" = "펼쳐짐";
+"No controllable fans found." = "제어할 수 있는 팬을 찾을 수 없습니다.";
+"Series" = "시리즈";
+"Temperature" = "온도";
+"Time" = "시간";
+"Unavailable" = "사용할 수 없음";

@@ -1,5 +1,4 @@
 "%@ — %d RPM (%@)" = "%@ — %d tr/min (%@)";
-"Applications" = "Applications";
 "Authorization Required" = "Autorisation requise";
 "Authorization rejected or failed." = "Autorisation refusée ou échouée.";
 "Auto" = "Auto";
@@ -220,3 +219,10 @@
 "Checking for updates…" = "Recherche de mises à jour…";
 "Downloading…" = "Téléchargement…";
 "Installing…" = "Installation…";
+"Collapsed" = "Réduit";
+"Expanded" = "Développé";
+"No controllable fans found." = "Aucun ventilateur contrôlable détecté.";
+"Series" = "Série";
+"Temperature" = "Température";
+"Time" = "Heure";
+"Unavailable" = "Indisponible";

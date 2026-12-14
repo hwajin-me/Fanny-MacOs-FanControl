@@ -1,5 +1,4 @@
 "%@ — %d RPM (%@)" = "%@ — %d U/min (%@)";
-"Applications" = "Programme";
 "Authorization Required" = "Autorisierung erforderlich";
 "Authorization rejected or failed." = "Autorisierung abgelehnt oder fehlgeschlagen.";
 "Auto" = "Auto";
@@ -220,3 +219,10 @@
 "Checking for updates…" = "Suche nach Updates …";
 "Downloading…" = "Wird geladen …";
 "Installing…" = "Wird installiert …";
+"Collapsed" = "Reduziert";
+"Expanded" = "Erweitert";
+"No controllable fans found." = "Keine steuerbaren Lüfter gefunden.";
+"Series" = "Datenreihe";
+"Temperature" = "Temperatur";
+"Time" = "Zeit";
+"Unavailable" = "Nicht verfügbar";

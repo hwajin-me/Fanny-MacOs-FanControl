@@ -1,5 +1,4 @@
 "%@ — %d RPM (%@)" = "%@ — %d RPM (%@)";
-"Applications" = "Applications";
 "Authorization Required" = "Authorization Required";
 "Authorization rejected or failed." = "Authorization rejected or failed.";
 "Auto" = "Auto";
@@ -220,3 +219,10 @@
 "Checking for updates…" = "Checking for updates…";
 "Downloading…" = "Downloading…";
 "Installing…" = "Installing…";
+"Collapsed" = "Collapsed";
+"Expanded" = "Expanded";
+"No controllable fans found." = "No controllable fans found.";
+"Series" = "Series";
+"Temperature" = "Temperature";
+"Time" = "Time";
+"Unavailable" = "Unavailable";

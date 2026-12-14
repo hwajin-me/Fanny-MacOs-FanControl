@@ -12,7 +12,12 @@ struct FanControlRow: View {
     init(fan: FanJSON, viewModel: FanViewModel) {
         self.fan = fan
         self.viewModel = viewModel
-        _sliderVal = State(initialValue: Double(fan.targetSpeed))
+        let upper = Double(max(fan.maxSpeed, fan.minSpeed))
+        _sliderVal = State(initialValue: Double(fan.targetSpeed).clamped(to: Double(fan.minSpeed)...upper))
+    }
+
+    private var speedRange: ClosedRange<Double> {
+        Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed))
     }
 
     var body: some View {
@@ -31,6 +36,7 @@ struct FanControlRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(fan.name)
                         .font(.headline)
+                        .lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(verbatim: "\(fan.currentSpeed)")
                             .font(.system(size: 30, weight: .semibold, design: .rounded))
@@ -65,17 +71,19 @@ struct FanControlRow: View {
                         Text("Target Speed")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(verbatim: "\(Int(sliderVal)) RPM (\(Int(speedPercentage))%)")
+                        Text(verbatim: "\(L10n.format("%d RPM", Int(sliderVal.rounded()))) (\(Int(speedPercentage.rounded()))%)")
                             .fontWeight(.medium)
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                     .font(.callout)
 
                     // Without `step`, which would draw a tick mark for every 50 RPM.
                     Slider(
                         value: Binding(
-                            get: { sliderVal },
-                            set: { sliderVal = ($0 / 50).rounded() * 50 }
+                            get: { sliderVal.clamped(to: speedRange) },
+                            set: { sliderVal = (($0 / 50).rounded() * 50).clamped(to: speedRange) }
                         ),
                         in: Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed + 1))
                     ) {
@@ -83,20 +91,20 @@ struct FanControlRow: View {
                     } onEditingChanged: { editing in
                         isEditingSlider = editing
                         if !editing {
-                            sliderVal = sliderVal.clamped(to: Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed)))
-                            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal))
+                            sliderVal = sliderVal.clamped(to: speedRange)
+                            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal.rounded()))
                         }
                     }
                     .labelsHidden()
-                    .accessibilityValue(Text(verbatim: "\(Int(sliderVal)) RPM"))
+                    .accessibilityValue(Text(verbatim: L10n.format("%d RPM", Int(sliderVal.rounded()))))
 
                     GlassGroup {
                         HStack(spacing: 8) {
-                            presetButton("Min", 0)
+                            presetButton(L10n.text("Min"), 0)
                             presetButton("20%", 0.2)
                             presetButton("50%", 0.5)
                             presetButton("80%", 0.8)
-                            presetButton("Max", 1)
+                            presetButton(L10n.text("Max"), 1)
                         }
                     }
                 }
@@ -105,13 +113,21 @@ struct FanControlRow: View {
                 Label("Mac system thermal controller is managing this fan.", systemImage: "checkmark.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(fan.name)
         // Keep slider synchronized with system status updates if user is not actively dragging it
         .onChange(of: fan.targetSpeed) { newTarget in
             if !isEditingSlider {
-                sliderVal = Double(newTarget)
+                sliderVal = Double(newTarget).clamped(to: speedRange)
+            }
+        }
+        .onChange(of: fan.isManual) { _ in
+            if !isEditingSlider {
+                sliderVal = Double(fan.targetSpeed).clamped(to: speedRange)
             }
         }
     }
@@ -125,12 +141,13 @@ struct FanControlRow: View {
 
     private func presetButton(_ title: String, _ fraction: Double) -> some View {
         Button {
-            sliderVal = Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction
-            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal))
+            sliderVal = (Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction).clamped(to: speedRange)
+            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal.rounded()))
         } label: {
-            Text(L10n.text(title))
+            Text(verbatim: title)
                 .font(.callout)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
         .glassButton()

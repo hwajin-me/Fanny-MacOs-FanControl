@@ -35,6 +35,7 @@ final class FanAnimationView: NSView {
     private var maxSpeed: Double
     /// Turns per second of the running animation, or 0 while the fan stands still.
     private var rotationRate = 0.0
+    private var isScreenAsleep = false
     var style: FanStyle {
         didSet {
             if style != oldValue { updatePaths(in: bounds) }
@@ -80,12 +81,21 @@ final class FanAnimationView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updateBackingScale()
+        // Core Animation drops running animations when a layer leaves its window.
+        updateRotation(restart: true)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateBackingScale()
+    }
+
+    private func updateBackingScale() {
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         [trackLayer, speedLayer, fanLayer, bladeGradientLayer, bladeMaskLayer, hubLayer].forEach {
             $0.contentsScale = scale
         }
-        // Core Animation drops running animations when a layer leaves its window.
-        updateRotation(restart: true)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -166,9 +176,14 @@ final class FanAnimationView: NSView {
             let tint = NSColor(FanPalette.color(forSpeedRatio: speedRatio))
             let isStopped = currentSpeed < 1
             let blade = isStopped ? NSColor.tertiaryLabelColor : tint
+            let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             CATransaction.begin()
-            CATransaction.setAnimationDuration(0.6)
-            trackLayer.strokeColor = NSColor.quaternaryLabelColor.cgColor
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                CATransaction.setDisableActions(true)
+            } else {
+                CATransaction.setAnimationDuration(0.6)
+            }
+            trackLayer.strokeColor = (highContrast ? NSColor.tertiaryLabelColor : NSColor.quaternaryLabelColor).cgColor
             speedLayer.strokeColor = tint.cgColor
             speedLayer.strokeEnd = speedRatio
             speedLayer.isHidden = isStopped
@@ -186,6 +201,7 @@ final class FanAnimationView: NSView {
     /// covered, or the app may be in the background.
     private var isAnimationAllowed: Bool {
         NSApp.isActive
+            && !isScreenAsleep
             && window?.occlusionState.contains(.visible) == true
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
@@ -233,15 +249,35 @@ final class FanAnimationView: NSView {
 
     private func observeVisibility() {
         let center = NotificationCenter.default
+        let workspace = NSWorkspace.shared.notificationCenter
         Publishers.MergeMany(
             center.publisher(for: NSApplication.didResignActiveNotification),
             center.publisher(for: NSApplication.didBecomeActiveNotification),
-            center.publisher(for: NSWindow.didChangeOcclusionStateNotification),
-            NSWorkspace.shared.notificationCenter
-                .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+            center.publisher(for: NSWindow.didChangeOcclusionStateNotification)
         )
         .receive(on: DispatchQueue.main)
         .sink { [weak self] _ in self?.updateRotation() }
         .store(in: &subscriptions)
+
+        workspace.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.updateColors()
+                self?.updateRotation()
+            }
+            .store(in: &subscriptions)
+
+        for (name, asleep) in [
+            (NSWorkspace.screensDidSleepNotification, true),
+            (NSWorkspace.screensDidWakeNotification, false)
+        ] {
+            workspace.publisher(for: name)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.isScreenAsleep = asleep
+                    self?.updateRotation()
+                }
+                .store(in: &subscriptions)
+        }
     }
 }

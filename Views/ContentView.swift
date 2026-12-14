@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 enum AppPage: String, CaseIterable, Identifiable {
@@ -86,10 +87,20 @@ struct DashboardView: View {
 
                 if viewModel.fans.isEmpty {
                     VStack(spacing: 12) {
-                        ProgressView()
-                        Text("Reading SMC registers...")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        if viewModel.cpuTemp != nil || viewModel.gpuTemp != nil || viewModel.batteryTemp != nil {
+                            Image(systemName: "fanblades.slash")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text("No controllable fans found.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ProgressView()
+                            Text("Reading SMC registers...")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, minHeight: 150)
                     .card()
@@ -104,6 +115,7 @@ struct DashboardView: View {
                         Label("Manual changes turn profile control off.", systemImage: "info.circle")
                             .font(.callout)
                             .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 4)
                     }
@@ -151,7 +163,7 @@ private struct StatusBar: View {
     }
 
     private func content(showsNames: Bool) -> some View {
-        HStack(spacing: 20) {
+        HStack(spacing: showsNames ? 16 : 12) {
             ForEach(TriggerRule.SensorType.allCases, id: \.self) { sensor in
                 HStack(spacing: 7) {
                     Image(systemName: sensor.icon)
@@ -171,18 +183,23 @@ private struct StatusBar: View {
                 .help(sensor.displayName)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(sensor.displayName)
-                .accessibilityValue(temperature(of: sensor))
+                .accessibilityValue(accessibleTemperature(of: sensor))
             }
             Spacer(minLength: 0)
             Label(controlStatus.text, systemImage: controlStatus.icon)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .truncationMode(.tail)
                 .help(controlStatus.text)
         }
     }
 
     private func temperature(of sensor: TriggerRule.SensorType) -> String {
         viewModel.getTempFor(sensor: sensor).map { String(format: "%.1f°C", $0) } ?? "--"
+    }
+
+    private func accessibleTemperature(of sensor: TriggerRule.SensorType) -> String {
+        viewModel.getTempFor(sensor: sensor).map { String(format: "%.1f°C", $0) } ?? L10n.text("Unavailable")
     }
 
     private var controlStatus: (text: String, icon: String) {
@@ -212,6 +229,7 @@ struct AuthorizationCard: View {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 28))
                 .foregroundStyle(.orange)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Helper Authentication Required")
@@ -225,6 +243,7 @@ struct AuthorizationCard: View {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Button {
@@ -249,10 +268,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Start at login (background)", isOn: $viewModel.isAutoStart)
-                    .onChange(of: viewModel.isAutoStart) { newValue in
-                        viewModel.toggleAutoStart(newValue)
-                    }
+                // Use a binding directly so a failed registration does not trigger unregister via onChange.
+                Toggle("Start at login (background)", isOn: Binding(
+                    get: { viewModel.isAutoStart },
+                    set: { viewModel.toggleAutoStart($0) }
+                ))
                 Toggle(isOn: $viewModel.runInAccessoryMode) {
                     Text("Run in accessory mode")
                     Text("Hides the Dock icon. Fan Control stays available in the menu bar.")
@@ -267,6 +287,9 @@ struct SettingsView: View {
             UpdateSection()
         }
         .formStyle(.grouped)
+        .onAppear {
+            viewModel.isAutoStart = SMAppService.mainApp.status == .enabled
+        }
     }
 }
 

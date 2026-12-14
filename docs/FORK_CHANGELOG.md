@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.2.4
+
+- Fix a stale slider and target label after switching from Auto to Manual. Use the device target except during a slider drag.
+
 ## 2.2.3
 
 - Replace spinning dashboard fans with static gauges and isolate fan cards from unrelated sensor changes.

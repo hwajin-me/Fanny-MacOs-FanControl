@@ -6,6 +6,17 @@ enum DashboardTests {
             FanJSON(id: id, name: "Fan", currentSpeed: 3000, minSpeed: 1000,
                     maxSpeed: 6000, targetSpeed: 3000, mode: mode)
         }
+        for (old, maximum) in [(1522, 5348), (1643, 5776)] {
+            let auto = FanJSON(id: 0, name: "Fan", currentSpeed: old, minSpeed: 1499,
+                               maxSpeed: maximum, targetSpeed: old, mode: 0)
+            let manual = FanJSON(id: 0, name: "Fan", currentSpeed: old, minSpeed: 1499,
+                                 maxSpeed: maximum, targetSpeed: maximum, mode: 1)
+            precondition(FanControlRow.displayTarget(auto, drag: nil) == Double(old))
+            precondition(FanControlRow.displayTarget(manual, drag: nil) == Double(maximum))
+            precondition(FanControlRow.displayTarget(manual, drag: 3050) == 3050)
+            precondition(FanControlRow.displayTarget(manual, drag: nil) == Double(maximum))
+        }
+        print("ok   manual target follows device on mode change and after drag")
         var feedback = FanModeFeedback()
         let older = feedback.begin(ids: [1], mode: 1)
         let independent = feedback.begin(ids: [0], mode: 0)

@@ -14,8 +14,15 @@ struct FanControlRow: View, Equatable {
     let pendingMode: Int?
     let failed: Bool
 
-    @State private var sliderVal: Double
-    @State private var isEditingSlider = false
+    // The device is authoritative outside an active drag. In particular the
+    // target can change in the same reading that inserts the manual controls.
+    @State private var dragTarget: Double?
+    private var sliderVal: Double { Self.displayTarget(fan, drag: dragTarget) }
+
+    static func displayTarget(_ fan: FanJSON, drag: Double?) -> Double {
+        let range = Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed))
+        return (drag ?? Double(fan.targetSpeed)).clamped(to: range)
+    }
     @AppStorage(MenuBarOptions.Key.fanStyle) private var fanStyle = FanStyle.round
 
     init(fan: FanJSON, viewModel: FanViewModel) {
@@ -25,8 +32,6 @@ struct FanControlRow: View, Equatable {
         profileRunning = viewModel.isProfileControlRunning
         pendingMode = viewModel.modeFeedback[fan.id]
         failed = viewModel.modeFeedback.failed.contains(fan.id)
-        let upper = Double(max(fan.maxSpeed, fan.minSpeed))
-        _sliderVal = State(initialValue: Double(fan.targetSpeed).clamped(to: Double(fan.minSpeed)...upper))
     }
 
     private var speedRange: ClosedRange<Double> {
@@ -98,17 +103,16 @@ struct FanControlRow: View, Equatable {
                     Slider(
                         value: Binding(
                             get: { sliderVal.clamped(to: speedRange) },
-                            set: { sliderVal = (($0 / 50).rounded() * 50).clamped(to: speedRange) }
+                            set: { dragTarget = (($0 / 50).rounded() * 50).clamped(to: speedRange) }
                         ),
                         in: Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed + 1))
                     ) {
                         Text("Target Speed")
                     } onEditingChanged: { editing in
-                        isEditingSlider = editing
-                        if !editing {
-                            sliderVal = sliderVal.clamped(to: speedRange)
-                            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal.rounded()))
-                        }
+                        guard !editing, let target = dragTarget else { return }
+                        dragTarget = nil
+                        guard fan.isManual, pendingMode == nil else { return }
+                        viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.clamped(to: speedRange).rounded()))
                     }
                     .labelsHidden()
                     .accessibilityValue(Text(verbatim: L10n.format("%d RPM", Int(sliderVal.rounded()))))
@@ -134,17 +138,9 @@ struct FanControlRow: View, Equatable {
         .card()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(fan.name)
-        // Keep slider synchronized with system status updates if user is not actively dragging it
-        .onChange(of: fan.targetSpeed) { newTarget in
-            if !isEditingSlider {
-                sliderVal = Double(newTarget).clamped(to: speedRange)
-            }
-        }
-        .onChange(of: fan.isManual) { _ in
-            if !isEditingSlider {
-                sliderVal = Double(fan.targetSpeed).clamped(to: speedRange)
-            }
-        }
+        .onChange(of: fan.isManual) { _ in dragTarget = nil }
+        .onChange(of: pendingMode) { _ in dragTarget = nil }
+        .onDisappear { dragTarget = nil }
     }
 
     private var speedPercentage: Double {
@@ -156,8 +152,8 @@ struct FanControlRow: View, Equatable {
 
     private func presetButton(_ title: String, _ fraction: Double) -> some View {
         Button {
-            sliderVal = (Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction).clamped(to: speedRange)
-            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(sliderVal.rounded()))
+            let target = (Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction).clamped(to: speedRange)
+            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.rounded()))
         } label: {
             Text(verbatim: title)
                 .font(.callout)

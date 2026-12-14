@@ -21,7 +21,11 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.2.3](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.3)
+## What’s new in [2.2.4](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.4)
+
+The dashboard now shows the target reported by each fan as soon as it enters Manual mode. During a slider drag, it previews the value you are choosing.
+
+### Dashboard improvements in 2.2.3
 
 - The dashboard uses static fan blades and a live RPM gauge. Menu bar animation remains optional.
 - Auto and Manual show the requested choice immediately. **Changing fan mode…** stays visible until the helper finishes and the app reads the mode back. If confirmation fails, check the reported mode before retrying.

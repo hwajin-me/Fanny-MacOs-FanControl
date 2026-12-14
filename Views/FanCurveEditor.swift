@@ -361,7 +361,7 @@ private struct FanCurveGraph: View {
         area.closeSubpath()
 
         return ZStack {
-            area.fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.04)], startPoint: .top, endPoint: .bottom))
+            area.fill(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.03)], startPoint: .top, endPoint: .bottom))
             line.stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             if start.x - plot.minX > 60 {
                 Text(verbatim: "macOS")

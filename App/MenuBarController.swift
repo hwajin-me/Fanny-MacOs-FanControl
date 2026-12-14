@@ -204,13 +204,13 @@ struct MenuBarOptions: Equatable {
     private func resolvedColor(hottest: Double?) -> NSColor? {
         switch color {
         case .monochrome: return nil
-        case .temperature: return hottest.map { NSColor(FanPalette.color(forTemperature: $0)) }
-        case .green: return .systemGreen
-        case .teal: return .systemTeal
-        case .blue: return .systemBlue
-        case .purple: return .systemPurple
-        case .orange: return .systemOrange
-        case .red: return .systemRed
+        case .temperature: return hottest.map(FanPalette.color(forTemperature:))
+        case .green: return FanPalette.green
+        case .teal: return FanPalette.teal
+        case .blue: return FanPalette.blue
+        case .purple: return FanPalette.purple
+        case .orange: return FanPalette.orange
+        case .red: return FanPalette.red
         case .custom: return NSColor(hex: customColor) ?? .systemGreen
         }
     }

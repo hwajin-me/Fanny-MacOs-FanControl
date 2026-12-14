@@ -3,8 +3,8 @@
     {
       "value": {
         "linear-gradient": [
-          "display-p3:0.25,0.78,0.98,1",
-          "display-p3:0.05,0.36,0.92,1"
+          "display-p3:0.55,0.66,0.77,1",
+          "display-p3:0.28,0.39,0.52,1"
         ],
         "orientation": {
           "start": {
@@ -66,7 +66,7 @@
               "value": {
                 "linear-gradient": [
                   "display-p3:1,1,1,1",
-                  "display-p3:0.80,0.92,1,1"
+                  "display-p3:0.88,0.92,0.96,1"
                 ],
                 "orientation": {
                   "start": {
@@ -84,8 +84,8 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "display-p3:0.45,0.88,1,1",
-                  "display-p3:0.08,0.48,1,1"
+                  "display-p3:0.84,0.88,0.93,1",
+                  "display-p3:0.54,0.63,0.73,1"
                 ],
                 "orientation": {
                   "start": {

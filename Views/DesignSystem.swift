@@ -2,18 +2,35 @@ import SwiftUI
 
 // MARK: - Colours
 
+/// Muted versions of the system colours. The interface is neutral; colour only tells data
+/// apart or marks heat. The values are constants because the menu bar caches images by colour.
 enum FanPalette {
-    static func color(forSpeedRatio ratio: Double) -> Color {
-        if ratio > 0.75 { return .orange }
-        if ratio > 0.4 { return .teal }
-        return .blue
+    static let blue = muted(light: 0x5580B0, dark: 0x82A8D1)
+    static let teal = muted(light: 0x4E959C, dark: 0x7CB8BE)
+    static let green = muted(light: 0x5E9E73, dark: 0x86BC98)
+    static let yellow = muted(light: 0xA88732, dark: 0xD3B96E)
+    static let orange = muted(light: 0xC07A42, dark: 0xD9A074)
+    static let red = muted(light: 0xC4605A, dark: 0xDB827B)
+    static let purple = muted(light: 0x8579B8, dark: 0xA79DD1)
+
+    private static func muted(light: Int, dark: Int) -> NSColor {
+        func color(_ hex: Int) -> NSColor {
+            NSColor(
+                srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: 1
+            )
+        }
+        let (light, dark) = (color(light), color(dark))
+        return NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
 
-    static func color(forTemperature temperature: Double) -> Color {
-        if temperature >= 85 { return .red }
-        if temperature >= 75 { return .orange }
-        if temperature >= 60 { return .yellow }
-        return .green
+    static func color(forSpeedRatio ratio: Double) -> NSColor { ratio > 0.75 ? orange : blue }
+
+    static func color(forTemperature temperature: Double) -> NSColor {
+        if temperature >= 85 { return red }
+        if temperature >= 75 { return orange }
+        if temperature >= 60 { return yellow }
+        return green
     }
 }
 
@@ -22,9 +39,9 @@ extension TriggerRule.SensorType {
 
     var color: Color {
         switch self {
-        case .cpu: return .orange
-        case .gpu: return .purple
-        case .battery: return .green
+        case .cpu: return Color(nsColor: FanPalette.orange)
+        case .gpu: return Color(nsColor: FanPalette.purple)
+        case .battery: return Color(nsColor: FanPalette.green)
         }
     }
 

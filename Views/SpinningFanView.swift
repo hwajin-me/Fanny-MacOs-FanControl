@@ -173,9 +173,9 @@ final class FanAnimationView: NSView {
         // Layer colours are fixed values, so dynamic system colours have to be
         // resolved again for the appearance the view is shown in.
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let tint = NSColor(FanPalette.color(forSpeedRatio: speedRatio))
+            let tint = FanPalette.color(forSpeedRatio: speedRatio)
             let isStopped = currentSpeed < 1
-            let blade = isStopped ? NSColor.tertiaryLabelColor : tint
+            let blade = isStopped ? NSColor.tertiaryLabelColor : NSColor.secondaryLabelColor
             let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             CATransaction.begin()
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {

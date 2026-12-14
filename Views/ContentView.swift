@@ -167,7 +167,7 @@ private struct StatusBar: View {
             ForEach(TriggerRule.SensorType.allCases, id: \.self) { sensor in
                 HStack(spacing: 7) {
                     Image(systemName: sensor.icon)
-                        .foregroundStyle(sensor.color)
+                        .foregroundStyle(.secondary)
                         .frame(width: 18)
                         .accessibilityHidden(true)
                     if showsNames {
@@ -228,7 +228,7 @@ struct AuthorizationCard: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 28))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color(nsColor: FanPalette.orange))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -252,11 +252,10 @@ struct AuthorizationCard: View {
                     Label("Authorize & Enable Fan Adjustments", systemImage: "key.fill")
                 }
                 .glassButton(prominent: true)
-                .tint(.orange)
                 .padding(.top, 4)
             }
         }
-        .card(highlight: .orange.opacity(0.4))
+        .card(highlight: Color(nsColor: FanPalette.orange).opacity(0.4))
     }
 }
 

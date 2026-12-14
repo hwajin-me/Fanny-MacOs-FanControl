@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.2.1
+
+- Calmer colours that follow the Apple Human Interface Guidelines: the fans and the status bar are neutral, charts and gauges use muted tints, and orange or red only mark heat. The app icon uses a muted blue.
+
 ## 2.2.0
 
 - Fix: authorizing the helper failed with "Operation not permitted" in the notarized app, because macOS does not allow changes inside an installed app. The helper is now installed in `/Library/PrivilegedHelperTools`, and updates keep its authorization.

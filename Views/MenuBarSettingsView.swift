@@ -145,8 +145,8 @@ struct MenuBarSettingsView: View {
         .background(
             LinearGradient(
                 colors: scheme == .dark
-                    ? [Color(red: 0.10, green: 0.14, blue: 0.28), Color(red: 0.22, green: 0.14, blue: 0.32)]
-                    : [Color(red: 0.78, green: 0.88, blue: 0.97), Color(red: 0.93, green: 0.89, blue: 0.96)],
+                    ? [Color(red: 0.14, green: 0.16, blue: 0.21), Color(red: 0.18, green: 0.16, blue: 0.22)]
+                    : [Color(red: 0.86, green: 0.90, blue: 0.94), Color(red: 0.92, green: 0.91, blue: 0.94)],
                 startPoint: .leading, endPoint: .trailing
             ),
             in: RoundedRectangle(cornerRadius: 9, style: .continuous)

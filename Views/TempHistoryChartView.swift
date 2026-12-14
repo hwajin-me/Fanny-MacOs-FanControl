@@ -98,7 +98,7 @@ struct TempHistoryChartView: View, Equatable {
     private func seriesColor(_ series: ChartSeries) -> Color {
         switch series {
         case .sensor(let sensor): return sensor.color
-        case .fanTarget: return .blue
+        case .fanTarget: return Color(nsColor: FanPalette.blue)
         }
     }
 
@@ -296,7 +296,7 @@ struct TempHistoryChartView: View, Equatable {
                                 y: .value(L10n.text("Fan target"), point.value),
                                 series: .value(L10n.text("Series"), L10n.text("Fan target"))
                             )
-                            .foregroundStyle(Color.blue)
+                            .foregroundStyle(Color(nsColor: FanPalette.blue))
                             .lineStyle(StrokeStyle(lineWidth: 2.2))
                             .interpolationMethod(.stepCenter)
                         }
@@ -404,7 +404,7 @@ struct TempHistoryChartView: View, Equatable {
 
     private var fanTargetToggle: some View {
         Toggle(isOn: $showFanTargetHistory) {
-            seriesLabel(L10n.text("Fan target"), icon: "fanblades", color: .blue)
+            seriesLabel(L10n.text("Fan target"), icon: "fanblades", color: Color(nsColor: FanPalette.blue))
         }
         .toggleStyle(CheckboxToggleStyle())
         .help(L10n.text("Show the highest requested fan speed as a percentage"))

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # Set by scripts/release.sh.
-VERSION_DEFAULT="2.2.0"
+VERSION_DEFAULT="2.2.1"
 VERSION="${VERSION:-$VERSION_DEFAULT}"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 APP_NAME="Fan Control"

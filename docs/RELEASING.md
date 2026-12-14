@@ -4,10 +4,13 @@ Releases are built by GitHub Actions. Pushing a tag such as `v2.1.0` runs the ch
 
 ## Set up once
 
-1. In Keychain Access, export your **Developer ID Application** certificate together with its private key as a `.p12` file with a password.
-2. In App Store Connect, open **Users and Access → Integrations → App Store Connect API** and create a team key with the **Developer** role. Download the `.p8` file and note the key ID and the issuer ID.
-3. Run `scripts/setup-release-secrets.sh DeveloperID.p12 AuthKey_KEYID.p8`. It checks the notary key and stores five repository secrets: `DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_BASE64`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID`.
-4. Delete the exported `.p12` file.
+Run this in Terminal on the Mac that has your **Developer ID Application** certificate:
+
+```sh
+scripts/setup-release-secrets.sh
+```
+
+The script opens App Store Connect if it does not find a notary key (`AuthKey_….p8`) in your Downloads folder. Create a **team key** with the **Developer** role there. The script then asks for the issuer ID, checks the key with Apple, exports only the Developer ID certificate, and stores five repository secrets: `DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_BASE64`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID`. The exported certificate is deleted again.
 
 ## Publish a version
 

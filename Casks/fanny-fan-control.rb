@@ -1,7 +1,7 @@
 cask "fanny-fan-control" do
-  version "2.3.0"
+  version "2.3.1"
   # Version and checksum are updated by the release workflow.
-  sha256 "84d99825d378b1e01ec2c9e3dc74d424e79fb91a53dcbf71e0f1b8c9da3f5e90"
+  sha256 "c959464a2dc996bfe970132d9dee2e9acab5cc467bdc21bc94f4d471a6150ecf"
 
   url "https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/download/v#{version}/Fan.Control.dmg"
   name "Fan Control"

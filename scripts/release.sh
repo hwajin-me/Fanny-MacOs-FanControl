@@ -1,27 +1,43 @@
 #!/bin/bash
-# Starts a release: records the version, then commits, tags and pushes. GitHub Actions
-# builds, signs, notarizes and publishes it. See docs/RELEASING.md.
+# Builds, signs, notarizes and publishes a version from this Mac. GitHub Actions then
+# updates the Homebrew cask. See docs/RELEASING.md.
+#   scripts/release.sh 2.1.0 [--dry-run]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 repository=hwajin-me/Fanny-MacOs-FanControl
 version="${1:-}"
-if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo 'Usage: scripts/release.sh MAJOR.MINOR.PATCH' >&2
-    exit 2
+export NOTARY_PROFILE="${NOTARY_PROFILE:-open-caffeine-notary}"
+
+fail() { echo "Error: $*" >&2; exit 1; }
+# Uses the login of `gh`, which also works on networks that block SSH.
+git_github() { git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
+
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Usage: scripts/release.sh MAJOR.MINOR.PATCH [--dry-run]'
+xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null \
+    || fail "The notary profile $NOTARY_PROFILE does not work. Set NOTARY_PROFILE to another one."
+if [[ ${2:-} != --dry-run ]]; then
+    [[ -z $(git status --porcelain) && $(git branch --show-current) == main ]] || fail 'Release from a clean main branch.'
+    git_github fetch -q "https://github.com/$repository.git" main
+    [[ $(git rev-list --count HEAD..FETCH_HEAD) == 0 ]] || fail 'Pull first: GitHub has newer commits.'
+    ! gh release view "v$version" --repo "$repository" > /dev/null 2>&1 || fail "v$version is already published."
 fi
-if [[ -n $(git status --porcelain) || $(git branch --show-current) != main ]]; then
-    echo 'Release from a clean main branch.' >&2
-    exit 1
-fi
-configured="$(gh secret list --repo "$repository" --json name -q '.[].name')"
-for name in DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY_BASE64 NOTARY_KEY_ID NOTARY_ISSUER_ID; do
-    grep -qx "$name" <<< "$configured" || { echo "Missing secret $name. Run scripts/setup-release-secrets.sh first." >&2; exit 1; }
-done
 
 scripts/test.sh
+VERSION="$version" REQUIRE_DMG=1 ./build.sh
+
+codesign --verify --deep --strict 'Fan Control.app'
+xcrun stapler validate 'Fan Control.app'
+xcrun stapler validate 'Fan Control.dmg'
+spctl --assess --type execute --verbose 'Fan Control.app'
+# The name that the cask and earlier releases use.
+cp 'Fan Control.dmg' Fan.Control.dmg
+if [[ ${2:-} == --dry-run ]]; then
+    echo "Fan.Control.dmg is ready. Nothing was published."
+    exit 0
+fi
+
 sed -i '' -E "s/^VERSION_DEFAULT=.*/VERSION_DEFAULT=\"$version\"/" build.sh
 git diff --quiet || git commit -am "Release $version"
-git tag "v$version"
-git push --atomic origin main "refs/tags/v$version"
-echo "Started: https://github.com/$repository/actions/workflows/release.yml"
+git_github push --atomic "https://github.com/$repository.git" main "HEAD:refs/tags/v$version"
+gh release create "v$version" Fan.Control.dmg --repo "$repository" --title "v$version" --generate-notes --verify-tag

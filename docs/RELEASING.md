@@ -1,24 +1,13 @@
 # Releasing
 
-Releases are built by GitHub Actions. Pushing a tag such as `v2.1.0` runs the checks, builds a universal app, signs it with the Developer ID certificate, has Apple notarize it, publishes the DMG on GitHub, and updates the Homebrew cask in `Casks/`.
-
-## Set up once
-
-Run this in Terminal on the Mac that has your **Developer ID Application** certificate:
+Releases are built, signed, and notarized on a Mac that has the Developer ID certificate. GitHub Actions then checks the published DMG and updates the Homebrew cask in `Casks/`. No repository secrets are needed.
 
 ```sh
-scripts/setup-release-secrets.sh
+scripts/release.sh 2.1.0 --dry-run   # build and notarize only
+scripts/release.sh 2.1.0             # also commit, tag, push and publish
 ```
 
-The script opens App Store Connect if it does not find a notary key (`AuthKey_….p8`) in your Downloads folder. Create a **team key** with the **Developer** role there. The script then asks for the issuer ID, checks the key with Apple, exports only the Developer ID certificate, and stores five repository secrets: `DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_BASE64`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID`. The exported certificate is deleted again.
-
-## Publish a version
-
-```sh
-scripts/release.sh 2.1.0
-```
-
-The script needs a clean `main` branch. It records the version in `build.sh`, commits, tags, and pushes. The workflow does the rest.
+The script uses the notary profile `open-caffeine-notary` from the keychain. Set `NOTARY_PROFILE` to use another one, or create one with `xcrun notarytool store-credentials NAME`.
 
 ## How users get updates
 

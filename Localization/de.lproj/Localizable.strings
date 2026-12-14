@@ -229,3 +229,5 @@
 "Quit Anyway" = "Trotzdem beenden";
 "Check for Updates…" = "Nach Updates suchen…";
 "Fans" = "Lüfter";
+"Changing fan mode…" = "Lüftermodus wird geändert…";
+"Could not confirm fan mode. Try again." = "Lüftermodus konnte nicht bestätigt werden. Bitte erneut versuchen.";

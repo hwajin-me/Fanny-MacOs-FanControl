@@ -56,7 +56,8 @@ struct TempHistoryChartView: View, Equatable {
     @AppStorage("showFanTargetHistory") private var showFanTargetHistory = true
 
     struct ChartPoint: Identifiable {
-        let id: String
+        struct ID: Hashable { let record: UUID; let series: ChartSeries }
+        let id: ID
         let series: ChartSeries
         let time: Date
         let value: Double
@@ -102,61 +103,78 @@ struct TempHistoryChartView: View, Equatable {
         }
     }
 
-    private func value(for sensor: TriggerRule.SensorType, in record: TempRecord) -> Double? {
-        switch sensor {
-        case .cpu: return record.cpu
-        case .gpu: return record.gpu
-        case .battery: return record.battery
-        }
-    }
+    // Hover changes frequently. Build the rolling window only when its input
+    // changes and keep the original points for exact inspection.
+    @State private var cache = HistoryCache()
 
-    private func points(
-        for sensor: TriggerRule.SensorType,
-        from windowStart: Date,
-        through now: Date
-    ) -> [ChartPoint] {
-        history.compactMap { record in
-            guard record.timestamp >= windowStart,
-                  record.timestamp <= now,
-                  let temperature = value(for: sensor, in: record) else {
-                return nil
+    final class HistoryCache {
+        private var history: [TempRecord] = []
+        private var selection: [ChartSeries] = []
+        private var interval: TimeInterval = 0
+        private(set) var end = Date.distantPast
+        private(set) var points: [ChartSeries: [ChartPoint]] = [:]
+        private(set) var marks: [ChartSeries: [ChartPoint]] = [:]
+        private(set) var maximum = 105.0
+
+        func prepare(_ records: [TempRecord], series: [ChartSeries], duration: TimeInterval, now: Date) {
+            guard records != history || series != selection || duration != interval ||
+                    now.timeIntervalSince(end) >= 30 || now < end else { return }
+            history = records
+            selection = series
+            interval = duration
+            end = now
+            let start = now.addingTimeInterval(-duration)
+            points.removeAll(keepingCapacity: true)
+            maximum = 105
+            for record in records where record.timestamp >= start && record.timestamp <= now {
+                for kind in series {
+                    let value: Double?
+                    switch kind {
+                    case .sensor(.cpu): value = record.cpu
+                    case .sensor(.gpu): value = record.gpu
+                    case .sensor(.battery): value = record.battery
+                    case .fanTarget: value = record.fanTargetPercent.flatMap { (0...100).contains($0) ? $0 : nil }
+                    }
+                    guard let value else { continue }
+                    points[kind, default: []].append(ChartPoint(id: .init(record: record.id, series: kind),
+                        series: kind, time: record.timestamp, value: value))
+                    maximum = max(maximum, value)
+                }
             }
-            return ChartPoint(
-                id: "\(record.id.uuidString)-\(sensor.rawValue)",
-                series: .sensor(sensor),
-                time: record.timestamp,
-                value: temperature
-            )
+            maximum = ceil(maximum / 5) * 5
+            for kind in series { points[kind]?.sort { $0.time < $1.time } }
+            marks = points.mapValues(Self.envelope)
         }
-    }
 
-    private func fanTargetPoints(from windowStart: Date, through now: Date) -> [ChartPoint] {
-        history.compactMap { record in
-            guard record.timestamp >= windowStart,
-                  record.timestamp <= now,
-                  let targetPercent = record.fanTargetPercent,
-                  (0.0...100.0).contains(targetPercent) else {
-                return nil
+        // Preserve the first/last sample and both extrema in chronological order.
+        private static func envelope(_ values: [ChartPoint]) -> [ChartPoint] {
+            guard values.count > 480 else { return values }
+            var result = [values[0]]
+            let step = (values.count - 2 + 238) / 239
+            for start in stride(from: 1, to: values.count - 1, by: step) {
+                var low = start, high = start
+                for index in start..<min(start + step, values.count - 1) {
+                    if values[index].value < values[low].value { low = index }
+                    if values[index].value >= values[high].value { high = index }
+                }
+                result.append(values[min(low, high)])
+                if low != high { result.append(values[max(low, high)]) }
             }
-            return ChartPoint(
-                id: "\(record.id.uuidString)-fan-target",
-                series: .fanTarget,
-                time: record.timestamp,
-                value: targetPercent
-            )
+            result.append(values[values.count - 1])
+            return result
         }
-    }
 
-    private func points(
-        for series: ChartSeries,
-        from windowStart: Date,
-        through now: Date
-    ) -> [ChartPoint] {
-        switch series {
-        case .sensor(let sensor):
-            return points(for: sensor, from: windowStart, through: now)
-        case .fanTarget:
-            return fanTargetPoints(from: windowStart, through: now)
+        static func nearest(_ values: [ChartPoint], to time: Date) -> ChartPoint? {
+            guard !values.isEmpty else { return nil }
+            var low = 0, high = values.count
+            while low < high {
+                let mid = (low + high) / 2
+                if values[mid].time < time { low = mid + 1 } else { high = mid }
+            }
+            if low == 0 { return values.first }
+            if low == values.count { return values.last }
+            let before = values[low - 1], after = values[low]
+            return time.timeIntervalSince(before.time) <= after.time.timeIntervalSince(time) ? before : after
         }
     }
 
@@ -165,32 +183,22 @@ struct TempHistoryChartView: View, Equatable {
         let highContrast = contrast == .increased
         // The graph is a rolling window ending at the present moment, rather
         // than a calendar-day view beginning at midnight.
-        let now = Date()
-        let windowStart = now.addingTimeInterval(-selectedTimeWindow.interval)
         let displayedSeries = selectedSensors.map(ChartSeries.sensor)
             + (showFanTargetHistory ? [.fanTarget] : [])
-        let pointsBySeries: [ChartSeries: [ChartPoint]] = Dictionary(
-            uniqueKeysWithValues: displayedSeries.map { series in
-                (series, points(for: series, from: windowStart, through: now))
-            }
-        )
-        let allPoints = displayedSeries.flatMap { pointsBySeries[$0] ?? [] }
+        let _ = cache.prepare(history, series: displayedSeries, duration: selectedTimeWindow.interval, now: Date())
+        let now = cache.end
+        let windowStart = now.addingTimeInterval(-selectedTimeWindow.interval)
+        let pointsBySeries = cache.points
+        let marks = cache.marks
         let hoverPoints = hoveredTime.map { time in
-            displayedSeries.compactMap { series in
-                pointsBySeries[series]?.min {
-                    abs($0.time.timeIntervalSince(time)) < abs($1.time.timeIntervalSince(time))
-                }
-            }
+            displayedSeries.compactMap { HistoryCache.nearest(pointsBySeries[$0] ?? [], to: time) }
         } ?? []
         // This is the one values strip for the chart: live values normally,
         // or values at the inspected instant while the pointer is in the graph.
         let inspectionPoints = hoverPoints.isEmpty
             ? displayedSeries.compactMap { pointsBySeries[$0]?.last }
             : hoverPoints
-        let chartScaleMaximum = max(
-            105.0,
-            ceil((allPoints.map(\.value).max() ?? 0.0) / 5.0) * 5.0
-        )
+        let chartScaleMaximum = cache.maximum
 
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -230,7 +238,7 @@ struct TempHistoryChartView: View, Equatable {
                     icon: "chart.xyaxis.line",
                     message: "Select one or more series to display their history."
                 )
-            } else if allPoints.isEmpty {
+            } else if pointsBySeries.isEmpty {
                 emptyState(
                     icon: "chart.xyaxis.line",
                     message: "No temperature data recorded in this time range yet."
@@ -261,10 +269,10 @@ struct TempHistoryChartView: View, Equatable {
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(width: summaryLabelWidth, alignment: .leading)
-                    periodRangeColumn(for: .sensor(.cpu), points: pointsBySeries[.sensor(.cpu)])
-                    periodRangeColumn(for: .sensor(.gpu), points: pointsBySeries[.sensor(.gpu)])
-                    periodRangeColumn(for: .sensor(.battery), points: pointsBySeries[.sensor(.battery)])
-                    periodRangeColumn(for: .fanTarget, points: pointsBySeries[.fanTarget])
+                    periodRangeColumn(for: .sensor(.cpu), points: marks[.sensor(.cpu)])
+                    periodRangeColumn(for: .sensor(.gpu), points: marks[.sensor(.gpu)])
+                    periodRangeColumn(for: .sensor(.battery), points: marks[.sensor(.battery)])
+                    periodRangeColumn(for: .fanTarget, points: marks[.fanTarget])
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -278,7 +286,7 @@ struct TempHistoryChartView: View, Equatable {
 
                 Chart {
                     ForEach(selectedSensors, id: \.self) { sensor in
-                        ForEach(pointsBySeries[.sensor(sensor)] ?? []) { point in
+                        ForEach(marks[.sensor(sensor)] ?? []) { point in
                             LineMark(
                                 x: .value(L10n.text("Time"), point.time),
                                 y: .value(L10n.text("Temperature"), point.value),
@@ -290,7 +298,7 @@ struct TempHistoryChartView: View, Equatable {
                     }
 
                     if showFanTargetHistory {
-                        ForEach(pointsBySeries[.fanTarget] ?? []) { point in
+                        ForEach(marks[.fanTarget] ?? []) { point in
                             LineMark(
                                 x: .value(L10n.text("Time"), point.time),
                                 y: .value(L10n.text("Fan target"), point.value),
@@ -366,7 +374,7 @@ struct TempHistoryChartView: View, Equatable {
                             .gesture(
                                 DragGesture(minimumDistance: 0)
                                     .onChanged { value in
-                                        updateHoveredTime(at: value.location.x, in: plotFrame, using: proxy, from: allPoints)
+                                        updateHoveredTime(at: value.location.x, in: plotFrame, using: proxy, from: pointsBySeries)
                                     }
                                     .onEnded { _ in
                                         hoveredTime = nil
@@ -375,7 +383,7 @@ struct TempHistoryChartView: View, Equatable {
                             .onContinuousHover { phase in
                                 switch phase {
                                 case .active(let location):
-                                    updateHoveredTime(at: location.x, in: plotFrame, using: proxy, from: allPoints)
+                                    updateHoveredTime(at: location.x, in: plotFrame, using: proxy, from: pointsBySeries)
                                 case .ended:
                                     hoveredTime = nil
                                 }
@@ -493,7 +501,7 @@ struct TempHistoryChartView: View, Equatable {
         at xPosition: CGFloat,
         in plotFrame: CGRect,
         using proxy: ChartProxy,
-        from points: [ChartPoint]
+        from points: [ChartSeries: [ChartPoint]]
     ) {
         let plotX = xPosition - plotFrame.origin.x
         guard plotX >= 0, plotX <= plotFrame.width,
@@ -501,7 +509,7 @@ struct TempHistoryChartView: View, Equatable {
             if hoveredTime != nil { hoveredTime = nil }
             return
         }
-        let nearest = points.min {
+        let nearest = points.values.compactMap { HistoryCache.nearest($0, to: date) }.min {
             abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
         }?.time
         if nearest != hoveredTime {

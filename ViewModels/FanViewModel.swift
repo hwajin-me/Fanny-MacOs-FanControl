@@ -26,7 +26,13 @@ class FanViewModel: ObservableObject {
 
     var isLoadingProfiles = false
     @Published var isAuthorized: Bool = false {
-        didSet { restartPollingIfNeeded() }
+        didSet {
+            if !isAuthorized {
+                pendingUserAction = nil
+                clearModeFeedback()
+            }
+            restartPollingIfNeeded()
+        }
     }
     @Published var linkedFans: Bool = false
     @Published var selectedPage: AppPage = .dashboard {
@@ -76,7 +82,7 @@ class FanViewModel: ObservableObject {
         didSet {
             if !isLoadingProfiles { UserDefaults.standard.set(isRulesEngineEnabled, forKey: "isRulesEngineEnabled") }
             restartPollingIfNeeded()
-            if isRulesEngineEnabled { pendingUserAction = nil }
+            if isRulesEngineEnabled { pendingUserAction = nil; clearModeFeedback() }
             if !isRulesEngineEnabled {
                 releaseRuleControl()
                 activeRuleID = nil
@@ -130,6 +136,11 @@ class FanViewModel: ObservableObject {
     private var controlRequestPending = false
     private var manualControlRequested = false
     private var userControlPending = 0
+    @Published private(set) var modeFeedback = FanModeFeedback.empty
+
+    private func clearModeFeedback() {
+        if modeFeedback != FanModeFeedback.empty { modeFeedback = .empty }
+    }
     private var pendingUserAction: (() -> Void)?
     private var modeMismatchCounts: [Int: Int] = [:]
     private let emergencyBypassPercent = RuleEvaluator.emergencyPercent
@@ -385,6 +396,9 @@ class FanViewModel: ObservableObject {
         ] {
             reading.temperatures[sensor] = sanitizer.acceptTemperature(value, previous: live.temperatures[sensor], sensor: sensor)
         }
+        var feedback = modeFeedback
+        feedback.confirm(reading.fans)
+        if feedback != modeFeedback { modeFeedback = feedback }
         if reading != live {
             live = reading
             menuReadings.update(reading)
@@ -409,8 +423,11 @@ class FanViewModel: ObservableObject {
         }
     }
 
-    func setFanMode(fanId: Int, mode: Int, speed: Int? = nil) {
-        guard isAuthorized else { return }
+    private func setFanMode(fanId: Int, mode: Int, speed: Int? = nil, request: UUID? = nil) {
+        guard isAuthorized else {
+            if let request { modeFeedback.completed(fanId, request: request, success: false) }
+            return
+        }
         if mode == 1 { manualControlRequested = true }
         userControlPending += 1
         readingGeneration += 1
@@ -419,16 +436,23 @@ class FanViewModel: ObservableObject {
             guard let self else { return }
             self.userControlPending -= 1
             self.readingGeneration += 1
-            if success { self.updateStatus() }
+            if let request {
+                self.modeFeedback.completed(fanId, request: request, success: success)
+            }
+            // Linked writes finish serially. Read once after the final completion.
+            if self.userControlPending == 0 { self.updateStatus() }
         }
     }
 
     /// Finish releasing profile ownership before applying an explicit command. If a
     /// reset fails, the next poll retries it and retains the latest user action.
-    private func performUserAction(_ action: @escaping () -> Void) {
+    private func performUserAction(feedback: FanModeFeedback = .empty, _ action: @escaping () -> Void) {
+        if modeFeedback != feedback { modeFeedback = feedback }
         pendingUserAction = action
         hasCheckedForAbandonedControl = true
-        helper.cancelPending()
+        // The helper coalesces writes by fan. Only a global action or the start
+        // of a profile handoff should discard pending writes for other fans.
+        if feedback == .empty || isRulesEngineEnabled { helper.cancelPending() }
         if isRulesEngineEnabled { isRulesEngineEnabled = false }
         if wasRuleApplied || controlRequestPending {
             releaseRuleControl()
@@ -439,7 +463,23 @@ class FanViewModel: ObservableObject {
     }
 
     func changeFanMode(fanId: Int, mode: Int) {
-        performUserAction { [weak self] in self?.applyUserFanMode(fanId: fanId, mode: mode) }
+        guard isAuthorized, live.fans.contains(where: { $0.id == fanId }) else { return }
+        let ids = linkedFans ? live.fans.map(\.id) : [fanId]
+        guard !ids.allSatisfy({ modeFeedback[$0] == mode }) else { return }
+        var feedback = modeFeedback
+        _ = feedback.begin(ids: ids, mode: mode)
+        performUserAction(feedback: feedback) { [weak self] in
+            guard let self else { return }
+            let queued = self.modeFeedback.takeQueued()
+            for (id, mode, request) in queued {
+                guard let fan = self.live.fans.first(where: { $0.id == id }) else {
+                    self.modeFeedback.completed(id, request: request, success: false)
+                    continue
+                }
+                let speed = mode == 1 ? self.manualStartSpeed(of: fan) : nil
+                self.setFanMode(fanId: id, mode: mode, speed: speed, request: request)
+            }
+        }
     }
 
     /// Manual control starts where the fan is now, so that switching does not stop
@@ -448,20 +488,6 @@ class FanViewModel: ObservableObject {
         fan.currentSpeed.clamped(to: fan.minSpeed...max(fan.maxSpeed, fan.minSpeed))
     }
 
-    private func applyUserFanMode(fanId: Int, mode: Int) {
-        if linkedFans {
-            for fan in live.fans {
-                let targetSpeed = mode == 1 ? manualStartSpeed(of: fan) : nil
-                setFanMode(fanId: fan.id, mode: mode, speed: targetSpeed)
-            }
-        } else {
-            if let fan = live.fans.first(where: { $0.id == fanId }) {
-                let targetSpeed = mode == 1 ? manualStartSpeed(of: fan) : nil
-                setFanMode(fanId: fanId, mode: mode, speed: targetSpeed)
-            }
-        }
-    }
-    
     func changeFanSpeed(fanId: Int, speed: Int) {
         performUserAction { [weak self] in self?.applyUserFanSpeed(fanId: fanId, speed: speed) }
     }

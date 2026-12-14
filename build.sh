@@ -99,7 +99,7 @@ for arch in $ARCHS; do
 
     echo "Compiling $APP_EXECUTABLE for $arch..."
     swiftc \
-        -parse-as-library \
+        -O -parse-as-library \
         -target "$target" \
         -sdk "$SDK_PATH" \
         -o "$app_output" \

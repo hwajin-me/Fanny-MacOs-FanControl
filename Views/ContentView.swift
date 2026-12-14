@@ -107,7 +107,7 @@ struct DashboardView: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16, alignment: .top)], spacing: 16) {
                         ForEach(viewModel.fans) { fan in
-                            FanControlRow(fan: fan, viewModel: viewModel)
+                            FanControlRow(fan: fan, viewModel: viewModel).equatable()
                         }
                     }
 

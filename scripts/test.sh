@@ -14,7 +14,7 @@ for name in rule-tests sync-tests update-tests status-tests; do
 done
 
 # Exercise the actual SwiftUI label without starting the app or accessing the SMC.
-swiftc -parse-as-library tools/menu-tests/main.swift Core/*.swift Models/*.swift \
+swiftc -parse-as-library tools/menu-tests/*.swift Core/*.swift Models/*.swift \
     ViewModels/*.swift Views/*.swift App/{CloudSync,MenuBarController,MenuContent,UpdateController}.swift \
     -o .build/tests/menu-tests
 .build/tests/menu-tests

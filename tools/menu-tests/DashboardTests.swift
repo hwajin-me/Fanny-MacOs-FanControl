@@ -1,0 +1,76 @@
+import Foundation
+
+enum DashboardTests {
+    @MainActor static func run() {
+        func fan(_ id: Int, mode: Int) -> FanJSON {
+            FanJSON(id: id, name: "Fan", currentSpeed: 3000, minSpeed: 1000,
+                    maxSpeed: 6000, targetSpeed: 3000, mode: mode)
+        }
+        var feedback = FanModeFeedback()
+        let older = feedback.begin(ids: [1], mode: 1)
+        let independent = feedback.begin(ids: [0], mode: 0)
+        let queued = feedback.takeQueued()
+        precondition(queued.map(\.request) == [independent, older] && feedback.takeQueued().isEmpty)
+        feedback.completed(0, request: independent, success: true)
+        feedback.confirm([fan(0, mode: 0)])
+        precondition(feedback[0] == nil && feedback[1] == 1)
+        let first = feedback.begin(ids: [0, 1], mode: 1)
+        feedback.confirm([fan(0, mode: 0)])
+        precondition(feedback[0] == 1 && feedback[1] == 1)
+        feedback.completed(0, request: first, success: true)
+        feedback.confirm([fan(0, mode: 1)])
+        precondition(feedback[0] == nil && feedback[1] == 1 && feedback.failed.isEmpty)
+        let next = feedback.begin(ids: [0, 1], mode: 0)
+        feedback.completed(1, request: first, success: false)
+        precondition(feedback[1] == 0 && feedback.failed.isEmpty)
+        feedback.completed(0, request: next, success: true)
+        feedback.completed(1, request: next, success: false)
+        feedback.confirm([fan(0, mode: 3)])
+        precondition(feedback[0] == nil && feedback[1] == nil && feedback.failed == [1])
+        let mismatch = feedback.begin(ids: [0, 1], mode: 1)
+        for id in 0...1 { feedback.completed(id, request: mismatch, success: true) }
+        feedback.confirm([fan(0, mode: 0)])
+        precondition(feedback.failed == [0, 1])
+        print("ok   linked mode feedback, stale completion, failure, missing fan and readback mismatch")
+
+        typealias Cache = TempHistoryChartView.HistoryCache
+        let cache = Cache()
+        let now = Date()
+        let series: [TempHistoryChartView.ChartSeries] = [.sensor(.cpu), .sensor(.gpu), .sensor(.battery), .fanTarget]
+        var records = [TempRecord]()
+        for i in 0..<2880 {
+            let time = now.addingTimeInterval(Double(i - 2879) * 30)
+            records.append(TempRecord(timestamp: time, cpu: i == 451 ? 114 : Double(42 + i % 30),
+                gpu: 50, battery: i == 123 ? 9 : 33, fanTargetPercent: i == 111 ? 100 : 20))
+        }
+        cache.prepare(records, series: series, duration: 86400, now: now)
+        for kind in series {
+            let raw = cache.points[kind]!, marks = cache.marks[kind]!
+            precondition(marks.count <= 480 && raw.count == 2880)
+            precondition(raw.first?.id == marks.first?.id && raw.last?.id == marks.last?.id)
+            precondition(raw.map(\.value).min() == marks.map(\.value).min())
+            precondition(raw.map(\.value).max() == marks.map(\.value).max())
+            precondition(zip(marks, marks.dropFirst()).allSatisfy { $0.time < $1.time })
+        }
+        let points = cache.points[.sensor(.cpu)]!
+        let queries = (0..<200).map { now.addingTimeInterval(Double(-$0 * 431)) }
+        func measure(_ binary: Bool) -> ([Date], Double) {
+            let start = ProcessInfo.processInfo.systemUptime
+            let times = queries.map { date in
+                if binary { return Cache.nearest(points, to: date)!.time }
+                return points.min {
+                    abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
+                }!.time
+            }
+            return (times, (ProcessInfo.processInfo.systemUptime - start) * 1000)
+        }
+        let linear = measure(false), indexed = measure(true)
+        precondition(linear.0 == indexed.0)
+        print("ok   24h chart: 11520 points ->", cache.marks.values.reduce(0) { $0 + $1.count }, "marks, 200 lookups ms:", linear.1, indexed.1)
+        cache.prepare(records, series: [.fanTarget], duration: 1800, now: now)
+        precondition(cache.points.count == 1 && cache.points[.fanTarget]?.count == 61)
+        cache.prepare([], series: series, duration: 1800, now: now)
+        precondition(cache.points.isEmpty && cache.marks.isEmpty)
+        print("ok   history window, series and empty state invalidate the cache")
+    }
+}

@@ -6,6 +6,13 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.2.3
+
+- Replace spinning dashboard fans with static gauges and isolate fan cards from unrelated sensor changes.
+- Show pending Auto and Manual selections per fan, verify the reported mode on completion and ignore stale callbacks. Keep profile release and hardware handoff checks in place.
+- Cache chart data and use binary search for pointer inspection. Draw a bounded set of high and low points for long windows while keeping original records for inspection.
+- Enable Swift optimization for the packaged app.
+
 ## 2.2.2
 
 - Simplify the app icon to a single four-blade fan with a clear center and no outer ring.

@@ -6,6 +6,7 @@ import SwiftUI
 @main
 struct MenuTests {
     @MainActor static func main() {
+        DashboardTests.run()
         let readings = FanViewModel.MenuReadings()
         let parent = NSMenu(), child = NSMenu()
         let initial = FanViewModel.Reading(temperatures: [.cpu: 99])

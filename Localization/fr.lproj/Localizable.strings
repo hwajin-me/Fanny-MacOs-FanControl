@@ -229,3 +229,5 @@
 "Quit Anyway" = "Quitter quand même";
 "Check for Updates…" = "Rechercher des mises à jour…";
 "Fans" = "Ventilateurs";
+"Changing fan mode…" = "Changement du mode de ventilation…";
+"Could not confirm fan mode. Try again." = "Impossible de confirmer le mode de ventilation. Réessayez.";

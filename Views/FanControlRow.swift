@@ -1,9 +1,18 @@
 import SwiftUI
 
 // MARK: - Individual Fan Control Card
-struct FanControlRow: View {
+struct FanControlRow: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.fan == rhs.fan && lhs.authorized == rhs.authorized &&
+        lhs.profileRunning == rhs.profileRunning && lhs.pendingMode == rhs.pendingMode &&
+        lhs.failed == rhs.failed && lhs.viewModel === rhs.viewModel
+    }
     let fan: FanJSON
-    @ObservedObject var viewModel: FanViewModel
+    let viewModel: FanViewModel
+    let authorized: Bool
+    let profileRunning: Bool
+    let pendingMode: Int?
+    let failed: Bool
 
     @State private var sliderVal: Double
     @State private var isEditingSlider = false
@@ -12,6 +21,10 @@ struct FanControlRow: View {
     init(fan: FanJSON, viewModel: FanViewModel) {
         self.fan = fan
         self.viewModel = viewModel
+        authorized = viewModel.isAuthorized
+        profileRunning = viewModel.isProfileControlRunning
+        pendingMode = viewModel.modeFeedback[fan.id]
+        failed = viewModel.modeFeedback.failed.contains(fan.id)
         let upper = Double(max(fan.maxSpeed, fan.minSpeed))
         _sliderVal = State(initialValue: Double(fan.targetSpeed).clamped(to: Double(fan.minSpeed)...upper))
     }
@@ -23,15 +36,8 @@ struct FanControlRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 16) {
-                SpinningFanView(
-                    currentSpeed: Double(fan.currentSpeed),
-                    maxSpeed: Double(fan.maxSpeed),
-                    style: fanStyle
-                )
-                    // NSViewRepresentable must be constrained explicitly; otherwise
-                    // SwiftUI may offer it the entire width of a resized card.
-                    .frame(width: 96, height: 96)
-                    .accessibilityHidden(true)
+                FanGauge(style: fanStyle, percent: Int((fan.speedRatio * 100).rounded()))
+                    .equatable()
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(fan.name)
@@ -49,7 +55,7 @@ struct FanControlRow: View {
 
                     Picker("Mode", selection: Binding(
                         // macOS also reports mode 3, which is automatic as well.
-                        get: { fan.isManual ? 1 : 0 },
+                        get: { pendingMode ?? (fan.isManual ? 1 : 0) },
                         set: { viewModel.changeFanMode(fanId: fan.id, mode: $0) }
                     )) {
                         Text("Auto").tag(0)
@@ -58,11 +64,20 @@ struct FanControlRow: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .fixedSize()
-                    .disabled(!viewModel.isAuthorized)
-                    .help(viewModel.isProfileControlRunning
+                    .disabled(!authorized)
+                    .help(profileRunning
                         ? L10n.text("Manual changes turn profile control off.") : "")
                 }
                 Spacer(minLength: 0)
+            }
+
+            if pendingMode != nil {
+                Label("Changing fan mode…", systemImage: "clock")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if failed {
+                Label("Could not confirm fan mode. Try again.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
             }
 
             if fan.isManual {
@@ -108,8 +123,8 @@ struct FanControlRow: View {
                         }
                     }
                 }
-                .disabled(!viewModel.isAuthorized)
-            } else {
+                .disabled(!authorized || pendingMode != nil)
+            } else if pendingMode == nil {
                 Label("Mac system thermal controller is managing this fan.", systemImage: "checkmark.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)

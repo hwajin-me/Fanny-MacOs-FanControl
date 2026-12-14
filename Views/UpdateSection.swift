@@ -32,7 +32,7 @@ struct UpdateSection: View {
         case .available(let release):
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.format("Version %@ is available.", release.tagName))
-                Text("Fan Control restarts. The helper has to be authorized again afterwards.")
+                Text("Fan Control restarts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -49,7 +49,7 @@ Or download the DMG from [Releases](https://github.com/hwajin-me/Fanny-MacOs-Fan
 - **`Views/`**: The pages of the window, the curve editor, and the shared design helpers.
 - **`App/`**: App entry point, menu bar item, and updater.
 - **`Helper/`**: The setuid command-line tool that changes fan speeds.
-- **`tools/`**: Checks for rules and updates, and the app icon generator.
+- **`tools/`**: Checks for rules, synchronization and updates.
 
 Run the checks with `scripts/test.sh`. Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
 
@@ -104,11 +104,10 @@ ARCHS="arm64" SIGNING_IDENTITY="-" ./build.sh
    - Click the orange **"Authorize & Enable Fan Adjustments"** button in the app window.
    - Enter your macOS administrator password when prompted.
 
-   _Alternatively, you can manually set the privileged helper permissions using the command-line:_
+   The app then copies the helper to `/Library/PrivilegedHelperTools`, because macOS does not allow changes inside an installed app. Updates keep this authorization unless the helper itself changes. `brew uninstall --zap fanny-fan-control` removes it, or run:
 
    ```bash
-   sudo chown root:wheel "Fan Control.app/Contents/MacOS/smc-helper"
-   sudo chmod u+s "Fan Control.app/Contents/MacOS/smc-helper"
+   sudo rm -f /Library/PrivilegedHelperTools/com.pair.FanControl.smc-helper.*
    ```
 
 ---

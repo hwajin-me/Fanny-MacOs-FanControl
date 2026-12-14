@@ -34,7 +34,6 @@
 "Max" = "최대";
 "Min" = "최소";
 "Min. target change" = "최소 목표 변경";
-"Move Fan Control to Applications before authorizing. The helper tool can’t be configured on a read-only disk image." = "승인하기 전에 Fan Control을 응용 프로그램 폴더로 이동해 주세요. 도우미 도구는 읽기 전용 디스크 이미지에서 구성할 수 없습니다.";
 "No temperature data recorded in this time range yet." = "이 시간 범위에는 아직 기록된 온도 데이터가 없습니다.";
 "Now" = "지금";
 "Open Fan Control Center..." = "팬 제어 센터 열기…";
@@ -114,7 +113,7 @@
 "Fall command rate" = "하강 명령 속도";
 "Fan" = "팬";
 "Fan Control is up to date." = "Fan Control이 최신 버전입니다.";
-"Fan Control restarts. The helper has to be authorized again afterwards." = "Fan Control이 재시작됩니다. 이후 도우미를 다시 승인해야 합니다.";
+"Fan Control restarts." = "Fan Control이 재시작됩니다.";
 "Fan control" = "팬 제어";
 "Fan curve" = "팬 곡선";
 "Fan speed" = "팬 속도";
@@ -202,3 +201,16 @@
 "When no other profile applies" = "다른 프로필이 적용되지 않을 때";
 "When several rules match" = "여러 규칙이 일치할 때";
 "The fans could not be returned to macOS. Try again." = "팬을 macOS 제어로 되돌리지 못했습니다. 다시 시도하십시오.";
+"Sync settings with iCloud" = "iCloud로 설정 동기화";
+"Shares profiles, curves, response and menu bar settings between your Macs through iCloud Drive. Each Mac keeps its own switch for profile control." = "프로필, 곡선, 반응 및 메뉴 막대 설정을 iCloud Drive로 여러 Mac에서 공유합니다. 프로필 제어를 켜고 끄는 설정은 Mac마다 따로 유지됩니다.";
+"iCloud already has settings" = "iCloud에 이미 설정이 있습니다";
+"Use Settings from iCloud" = "iCloud의 설정 사용";
+"Use Settings from This Mac" = "이 Mac의 설정 사용";
+"The other settings are replaced." = "다른 쪽 설정은 대체됩니다.";
+"Syncing…" = "동기화 중…";
+"Last synced" = "마지막 동기화";
+"Try Again" = "다시 시도";
+"Cancel" = "취소";
+"iCloud Drive is turned off on this Mac." = "이 Mac에서 iCloud Drive가 꺼져 있습니다.";
+"The settings in iCloud Drive could not be read." = "iCloud Drive의 설정을 읽을 수 없습니다.";
+"Another Mac uses a newer version. Update Fan Control on this Mac." = "다른 Mac에서 더 최신 버전을 사용합니다. 이 Mac의 Fan Control을 업데이트하세요.";

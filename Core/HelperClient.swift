@@ -1,12 +1,40 @@
-import Foundation
+import CryptoKit
 import Darwin
+import Foundation
 
 /// Serializes helper writes so an older command cannot finish after a newer reset.
 final class HelperClient {
-    static var path: String {
+    /// The helper inside the app. macOS protects installed apps from changes, even by
+    /// root, so it cannot get its privileges there and is copied to `path`.
+    static var bundledPath: String {
         let bundled = Bundle.main.bundlePath + "/Contents/MacOS/smc-helper"
         return FileManager.default.fileExists(atPath: bundled)
             ? bundled : FileManager.default.currentDirectoryPath + "/smc-helper"
+    }
+
+    /// Raise the number at the end when `Helper` or `Core/SMC.swift` changes how fans are
+    /// controlled. The app then asks for authorization again; other updates keep it.
+    static let path = "\(directory)/\(name).1"
+    private static let directory = "/Library/PrivilegedHelperTools"
+    private static let name = "com.pair.FanControl.smc-helper"
+
+    /// Shell command, to be run as root, that installs the bundled helper. Root checks its
+    /// own copy before giving it privileges, since the user can change the original.
+    static func installCommand() throws -> String {
+        let source = try Data(contentsOf: URL(fileURLWithPath: bundledPath))
+        let digest = SHA256.hash(data: source).map { String(format: "%02x", $0) }.joined()
+        let quoted = "'" + bundledPath.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return [
+            "set -e; umask 077",
+            "/bin/mkdir -p -m 755 \(directory)",
+            "new=$(/usr/bin/mktemp \(directory)/\(name).XXXXXX)",
+            "trap '/bin/rm -f \"$new\"' EXIT",
+            "/bin/cat \(quoted) > \"$new\"",
+            "test \"$(/usr/bin/shasum -a 256 < \"$new\" | /usr/bin/cut -c1-64)\" = \(digest)",
+            "/usr/sbin/chown root:wheel \"$new\"",
+            "/bin/chmod 4755 \"$new\"",
+            "/bin/mv -f \"$new\" \(path)"
+        ].joined(separator: "; ")
     }
 
     static var isAuthorized: Bool {

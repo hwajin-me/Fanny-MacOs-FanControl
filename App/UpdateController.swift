@@ -148,7 +148,7 @@ import Security
             // The new bundled helper needs authorization again: setuid is not carried over by replacement.
             try await Self.command("/usr/bin/hdiutil", ["detach", mount.path])
             mounted = false
-            // The authorized helper disappears with the old app.
+            // The new version may need another helper, which is not authorized yet.
             guard willReplaceApp() else { throw UpdateFailure.fansNotReleased }
             _ = try fm.replaceItemAt(installed, withItemAt: replacement, options: .usingNewMetadataOnly)
             try? fm.removeItem(at: staging)

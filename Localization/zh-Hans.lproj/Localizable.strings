@@ -34,7 +34,6 @@
 "Max" = "最高";
 "Min" = "最低";
 "Min. target change" = "最小目标变化";
-"Move Fan Control to Applications before authorizing. The helper tool can’t be configured on a read-only disk image." = "请先将风扇控制移到“应用程序”，再进行授权。辅助工具无法在只读磁盘映像中配置。";
 "No temperature data recorded in this time range yet." = "此时间范围内尚无温度数据。";
 "Now" = "现在";
 "Open Fan Control Center..." = "打开风扇控制中心…";
@@ -114,7 +113,7 @@
 "Fall command rate" = "降速指令速率";
 "Fan" = "风扇";
 "Fan Control is up to date." = "“风扇控制”已是最新版本。";
-"Fan Control restarts. The helper has to be authorized again afterwards." = "“风扇控制”将重新启动。之后需要重新授权辅助工具。";
+"Fan Control restarts." = "“风扇控制”将重新启动。";
 "Fan control" = "风扇控制";
 "Fan curve" = "风扇曲线";
 "Fan speed" = "风扇转速";
@@ -202,3 +201,16 @@
 "When no other profile applies" = "当其他配置均不适用时";
 "When several rules match" = "多条规则匹配时";
 "The fans could not be returned to macOS. Try again." = "无法将风扇控制权交还给 macOS。请重试。";
+"Sync settings with iCloud" = "通过 iCloud 同步设置";
+"Shares profiles, curves, response and menu bar settings between your Macs through iCloud Drive. Each Mac keeps its own switch for profile control." = "通过 iCloud 云盘在你的多台 Mac 之间共享配置、曲线、响应和菜单栏设置。每台 Mac 单独保留配置控制开关。";
+"iCloud already has settings" = "iCloud 中已有设置";
+"Use Settings from iCloud" = "使用 iCloud 中的设置";
+"Use Settings from This Mac" = "使用此 Mac 的设置";
+"The other settings are replaced." = "另一方的设置将被替换。";
+"Syncing…" = "正在同步…";
+"Last synced" = "上次同步";
+"Try Again" = "重试";
+"Cancel" = "取消";
+"iCloud Drive is turned off on this Mac." = "此 Mac 已关闭 iCloud 云盘。";
+"The settings in iCloud Drive could not be read." = "无法读取 iCloud 云盘中的设置。";
+"Another Mac uses a newer version. Update Fan Control on this Mac." = "另一台 Mac 使用了更新的版本。请在此 Mac 上更新“风扇控制”。";

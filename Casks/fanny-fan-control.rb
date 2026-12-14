@@ -14,14 +14,15 @@ cask "fanny-fan-control" do
   end
 
   auto_updates true
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Fan Control.app"
 
   uninstall quit: "com.pair.FanControl"
 
-  zap trash: [
-    "~/Library/Preferences/com.pair.FanControl.plist",
-    "~/Library/Saved Application State/com.pair.FanControl.savedState",
-  ]
+  zap delete: "/Library/PrivilegedHelperTools/com.pair.FanControl.smc-helper.*",
+      trash:  [
+        "~/Library/Preferences/com.pair.FanControl.plist",
+        "~/Library/Saved Application State/com.pair.FanControl.savedState",
+      ]
 end

@@ -144,25 +144,14 @@ extension FanViewModel {
         isLoadingProfiles = true
         defer { isLoadingProfiles = false }
         let defaults = UserDefaults.standard
-        if defaults.object(forKey: "maximumCommandRiseRatePercentPerSecond") != nil {
-            maximumCommandRiseRatePercentPerSecond = defaults.double(
-                forKey: "maximumCommandRiseRatePercentPerSecond"
-            )
+        func load(_ key: String, default fallback: Double) -> Double {
+            defaults.object(forKey: key) == nil ? fallback : defaults.double(forKey: key)
         }
-        if defaults.object(forKey: "maximumCommandFallRatePercentPerSecond") != nil {
-            maximumCommandFallRatePercentPerSecond = defaults.double(
-                forKey: "maximumCommandFallRatePercentPerSecond"
-            )
-        }
-        if defaults.object(forKey: "coolingTemperatureHysteresis") != nil {
-            coolingTemperatureHysteresis = defaults.double(forKey: "coolingTemperatureHysteresis")
-        }
-        if defaults.object(forKey: "minimumCommandChangePercent") != nil {
-            minimumCommandChangePercent = defaults.double(forKey: "minimumCommandChangePercent")
-        }
-        if defaults.object(forKey: "coolingConfirmationSeconds") != nil {
-            coolingConfirmationSeconds = defaults.double(forKey: "coolingConfirmationSeconds")
-        }
+        maximumCommandRiseRatePercentPerSecond = load("maximumCommandRiseRatePercentPerSecond", default: 6)
+        maximumCommandFallRatePercentPerSecond = load("maximumCommandFallRatePercentPerSecond", default: 3)
+        coolingTemperatureHysteresis = load("coolingTemperatureHysteresis", default: 5)
+        minimumCommandChangePercent = load("minimumCommandChangePercent", default: 4)
+        coolingConfirmationSeconds = load("coolingConfirmationSeconds", default: 8)
     }
 
     // MARK: - Editing Rules

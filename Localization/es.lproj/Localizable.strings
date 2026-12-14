@@ -33,7 +33,6 @@
 "Max" = "Máx.";
 "Min" = "Mín.";
 "Min. target change" = "Cambio mín. del objetivo";
-"Move Fan Control to Applications before authorizing. The helper tool can’t be configured on a read-only disk image." = "Mueve Fan Control a Aplicaciones antes de autorizarlo. La herramienta auxiliar no se puede configurar en una imagen de disco de solo lectura.";
 "No temperature data recorded in this time range yet." = "Todavía no hay datos de temperatura en este intervalo.";
 "Now" = "Ahora";
 "Open Fan Control Center..." = "Abrir el centro de control…";
@@ -113,7 +112,7 @@
 "Fall command rate" = "Velocidad de bajada del objetivo";
 "Fan" = "Ventilador";
 "Fan Control is up to date." = "Fan Control está actualizado.";
-"Fan Control restarts. The helper has to be authorized again afterwards." = "Fan Control se reinicia. Después habrá que autorizar de nuevo la herramienta auxiliar.";
+"Fan Control restarts." = "Fan Control se reinicia.";
 "Fan control" = "Control de ventiladores";
 "Fan curve" = "Curva de ventilador";
 "Fan speed" = "Velocidad del ventilador";
@@ -201,3 +200,16 @@
 "When no other profile applies" = "Cuando no se aplica ningún otro perfil";
 "When several rules match" = "Cuando coinciden varias reglas";
 "The fans could not be returned to macOS. Try again." = "No se pudo devolver el control de los ventiladores a macOS. Inténtalo de nuevo.";
+"Sync settings with iCloud" = "Sincronizar ajustes con iCloud";
+"Shares profiles, curves, response and menu bar settings between your Macs through iCloud Drive. Each Mac keeps its own switch for profile control." = "Comparte perfiles, curvas, respuesta y ajustes de la barra de menús entre tus Mac mediante iCloud Drive. Cada Mac conserva su propio interruptor del control por perfiles.";
+"iCloud already has settings" = "iCloud ya tiene ajustes";
+"Use Settings from iCloud" = "Usar los ajustes de iCloud";
+"Use Settings from This Mac" = "Usar los ajustes de este Mac";
+"The other settings are replaced." = "Los otros ajustes se reemplazan.";
+"Syncing…" = "Sincronizando…";
+"Last synced" = "Última sincronización";
+"Try Again" = "Reintentar";
+"Cancel" = "Cancelar";
+"iCloud Drive is turned off on this Mac." = "iCloud Drive está desactivado en este Mac.";
+"The settings in iCloud Drive could not be read." = "No se pudieron leer los ajustes de iCloud Drive.";
+"Another Mac uses a newer version. Update Fan Control on this Mac." = "Otro Mac usa una versión más reciente. Actualiza Fan Control en este Mac.";

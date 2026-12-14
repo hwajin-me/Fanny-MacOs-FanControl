@@ -1,0 +1,58 @@
+// Run from repository root:
+// swiftc tools/sync-tests/main.swift Core/SettingsSnapshot.swift -o .build/sync-tests && .build/sync-tests
+import Foundation
+
+var failures = 0
+func check(_ value: Bool, _ label: String) {
+    print(value ? "ok   \(label)" : "FAIL \(label)")
+    if !value { failures += 1 }
+}
+func store(_ name: String, speed: Double) -> UserDefaults {
+    let suite = "fanny.sync-tests.\(name)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    defaults.set(Data(#"[{"name":"Quiet","rules":[{"target":40.5}]}]"#.utf8), forKey: "fanProfiles")
+    defaults.set(speed, forKey: "coolingConfirmationSeconds")
+    defaults.set(true, forKey: "menuBarAnimates")
+    defaults.set("dot", forKey: "menuBarIcon")
+    return defaults
+}
+
+let first = store("a", speed: 8), second = store("b", speed: 3)
+second.set(Data(#"[{"rules":[{"target":40.5}],"name":"Quiet"}]"#.utf8), forKey: "fanProfiles")
+second.set(true, forKey: "isRulesEngineEnabled")
+second.set("fan", forKey: "menuBarColor")
+let a = SettingsSnapshot(defaults: first), b = SettingsSnapshot(defaults: second)
+check(a != b, "different values differ")
+let date = Date(timeIntervalSince1970: 1_700_000_000.25)
+let read = try SettingsSnapshot.decode(a.encode(modified: date))
+check(read.snapshot == a && read.modified == date, "document round trip")
+read.snapshot.apply(to: second)
+check(SettingsSnapshot(defaults: second) == a, "applied settings match, whatever the JSON key order")
+check(second.object(forKey: "menuBarColor") == nil, "a value that is absent returns to its default")
+check(second.bool(forKey: "isRulesEngineEnabled"), "settings of this Mac are kept")
+
+func refused(_ json: String) -> SettingsSnapshot.Failure? {
+    do { _ = try SettingsSnapshot.decode(Data(json.utf8)); return nil } catch { return error as? SettingsSnapshot.Failure }
+}
+check(refused("{") == .unreadable, "damaged document")
+check(refused(#"{"version":2,"modified":1,"settings":{}}"#) == .newerVersion, "newer version")
+check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[]}}"#) == .unreadable, "no profiles")
+check(refused(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5000}}"#) == .unreadable, "number out of range")
+check(refused(#"{"version":1,"modified":1,"settings":{"menuBarIcon":3}}"#) == .unreadable, "wrong type")
+check(refused(#"{"version":1,"modified":1,"settings":{"futureKey":3}}"#) == nil, "unknown keys are ignored")
+
+let old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
+let c = SettingsSnapshot(defaults: store("c", speed: 12)), d = SettingsSnapshot(defaults: store("d", speed: 1))
+func action(_ local: SettingsSnapshot, _ localChange: Date?, _ remote: SettingsSnapshot?, _ remoteChange: Date?, _ base: SettingsSnapshot?) -> SettingsSnapshot.Action {
+    SettingsSnapshot.action(local: local, localChange: localChange, remote: remote, remoteChange: remoteChange, base: base)
+}
+check(action(a, nil, nil, nil, nil) == .upload, "empty iCloud gets the settings")
+check(action(a, old, a, new, nil) == .nothing, "equal settings")
+check(action(a, new, c, old, a) == .apply, "only iCloud changed")
+check(action(c, old, a, new, a) == .upload, "only this Mac changed")
+check(action(c, new, d, old, a) == .upload && action(c, old, d, new, a) == .apply, "later change wins")
+for name in ["a", "b", "c", "d"] { UserDefaults.standard.removePersistentDomain(forName: "fanny.sync-tests.\(name)") }
+
+print(failures == 0 ? "All checks passed" : "\(failures) checks failed")
+exit(failures == 0 ? 0 : 1)

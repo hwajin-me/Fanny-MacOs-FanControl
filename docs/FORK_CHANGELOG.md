@@ -6,6 +6,12 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.2.0
+
+- Fix: authorizing the helper failed with "Operation not permitted" in the notarized app, because macOS does not allow changes inside an installed app. The helper is now installed in `/Library/PrivilegedHelperTools`, and updates keep its authorization.
+- Profiles, curves, response and menu bar settings can be synchronized between Macs through iCloud Drive (off by default).
+- New layered app icon that follows the light, dark, tinted and clear icon styles of macOS.
+
 ## 2.1.0
 
 - New interface with a sidebar, light and dark appearance, and Liquid Glass on macOS 26 and later. New app icon and fan artwork.
@@ -255,7 +261,7 @@ policy. This keeps it in the Dock and allows ordinary application switching.
 Closing the window hides it rather than quitting; the menu-bar extra can reopen
 the main window. The menu icon was changed to `fanblades`.
 
-The build copies `app_icon.png` into the bundle as `AppIcon.png`, and the app
+The build at that time copied `app_icon.png` into the bundle as `AppIcon.png`, and the app
 loads that PNG as a runtime fallback icon. This avoids an unreliable `.icns`
 generation step in the local build environment.
 

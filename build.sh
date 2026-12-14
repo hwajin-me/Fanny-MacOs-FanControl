@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # Set by scripts/release.sh.
-VERSION_DEFAULT="2.1.0"
+VERSION_DEFAULT="2.2.0"
 VERSION="${VERSION:-$VERSION_DEFAULT}"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 APP_NAME="Fan Control"
@@ -149,11 +149,23 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <string>$MACOS_DEPLOYMENT_TARGET</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
 </dict>
 </plist>
 EOF
 
-if [ -f "app_icon.png" ]; then
+# The layered icon follows the light, dark, tinted and clear styles of macOS. Compiling it
+# needs Xcode 26; the command line tools alone can only use the flat picture.
+if xcrun actool AppIcon.icon --compile "$RESOURCES_DIR" --app-icon AppIcon --platform macosx \
+    --minimum-deployment-target "$MACOS_DEPLOYMENT_TARGET" \
+    --output-partial-info-plist "$PRODUCTS_DIR/icon.plist" > /dev/null 2>&1 \
+    && [[ -f $RESOURCES_DIR/Assets.car && -f $RESOURCES_DIR/AppIcon.icns ]]; then
+    echo "Compiled the application icon."
+elif [[ ${REQUIRE_DMG:-} == 1 ]]; then
+    echo "Error: a release needs Xcode 26 to compile AppIcon.icon." >&2
+    exit 1
+elif [ -f "app_icon.png" ]; then
     echo "Copying application icon..."
     iconset_dir="$PRODUCTS_DIR/AppIcon.iconset"
     mkdir -p "$iconset_dir"

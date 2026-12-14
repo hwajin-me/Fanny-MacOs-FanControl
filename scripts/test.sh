@@ -1,9 +1,9 @@
 #!/bin/bash
-# Compiles and runs the checks for rules, profiles and updates.
+# Compiles and runs the checks for rules, profiles, synchronization and updates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build/tests
-for name in rule-tests update-tests; do
+for name in rule-tests sync-tests update-tests; do
     # Each test lists its own sources in the compile command of its header comment.
     command="$(sed -n 's|^//[[:space:]]*\(swiftc tools/.*\)|\1|p' "tools/$name/main.swift" | head -1)"
     sources="$(sed -E 's/^swiftc //; s/ -o .*//' <<< "$command")"

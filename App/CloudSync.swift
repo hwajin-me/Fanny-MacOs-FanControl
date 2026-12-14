@@ -1,0 +1,258 @@
+import AppKit
+import Combine
+
+/// Keeps the shared settings in `iCloud Drive/Fan Control/Settings.json`. A plain file needs
+/// no iCloud entitlement, and people can see, copy or delete it.
+final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
+    static let shared = CloudSync()
+
+    enum Status: Equatable { case idle, syncing, synced(Date), failed(String) }
+    enum Source { case cloud, thisMac }
+
+    @Published private(set) var isEnabled = UserDefaults.standard.bool(forKey: Key.enabled)
+    @Published private(set) var status = Status.idle
+    /// iCloud already has other settings, and the user has to pick one side.
+    @Published var needsChoice = false
+
+    /// Called on the main thread after settings of another Mac were stored.
+    var didApplySettings: () -> Void = {}
+    /// Writes settings that so far exist only in memory.
+    var prepare: () -> Void = {}
+
+    private enum Key {
+        static let enabled = "iCloudSyncEnabled"
+        static let base = "iCloudSyncBase"
+        static let localChange = "iCloudSyncLocalChange"
+    }
+
+    private let defaults = UserDefaults.standard
+    private let queue = DispatchQueue(label: "FanControl.cloud", qos: .utility)
+    private var observers = Set<AnyCancellable>()
+    private var lastLocal: SettingsSnapshot?
+    private var isSyncing = false
+    private var needsAnotherPass = false
+
+    private static let drive = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+    private static let folder = drive.appendingPathComponent("Fan Control", isDirectory: true)
+    private static let file = folder.appendingPathComponent("Settings.json")
+
+    // MARK: - Switching on and off
+
+    func start() {
+        if isEnabled { activate() }
+    }
+
+    func enable() {
+        guard !isEnabled else { return }
+        status = .syncing
+        prepare()
+        read { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let error): self.status = .failed(error.localizedDescription)
+            case .success(let remote):
+                if let remote, remote.snapshot != SettingsSnapshot(defaults: self.defaults) {
+                    self.status = .idle
+                    self.needsChoice = true
+                } else {
+                    self.finishEnabling(with: .thisMac)
+                }
+            }
+        }
+    }
+
+    /// The side that is not chosen counts as unchanged, so the other one replaces it.
+    func finishEnabling(with source: Source) {
+        needsChoice = false
+        switch source {
+        case .cloud: storeBase(SettingsSnapshot(defaults: defaults))
+        case .thisMac:
+            defaults.removeObject(forKey: Key.base)
+            defaults.set(Date(), forKey: Key.localChange)
+        }
+        isEnabled = true
+        defaults.set(true, forKey: Key.enabled)
+        activate()
+    }
+
+    /// Leaves the file for the other Macs.
+    func disable() {
+        isEnabled = false
+        defaults.set(false, forKey: Key.enabled)
+        NSFileCoordinator.removeFilePresenter(self)
+        observers.removeAll()
+        status = .idle
+    }
+
+    private func activate() {
+        lastLocal = SettingsSnapshot(defaults: defaults)
+        queue.async { [weak self] in
+            // Changes are only reported for a folder that exists when the presenter is added.
+            if FileManager.default.fileExists(atPath: Self.drive.path) {
+                try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            }
+            DispatchQueue.main.async {
+                guard let self, self.isEnabled else { return }
+                NSFileCoordinator.removeFilePresenter(self)
+                NSFileCoordinator.addFilePresenter(self)
+            }
+        }
+        // Sent for every stored value, so `localSettingsMayHaveChanged` compares first. The
+        // delay collects the many changes of a dragged slider or curve point.
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .throttle(for: .seconds(2), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in self?.localSettingsMayHaveChanged() }
+            .store(in: &observers)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .merge(with: NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.sync() }
+            .store(in: &observers)
+        sync()
+    }
+
+    private func localSettingsMayHaveChanged() {
+        let local = SettingsSnapshot(defaults: defaults)
+        guard isEnabled, local != lastLocal else { return }
+        lastLocal = local
+        defaults.set(Date(), forKey: Key.localChange)
+        sync()
+    }
+
+    // MARK: - Synchronizing
+
+    func sync() {
+        guard isEnabled else { return }
+        guard !isSyncing else { needsAnotherPass = true; return }
+        isSyncing = true
+        if case .synced = status {} else { status = .syncing }
+        read { [weak self] result in
+            guard let self else { return }
+            guard self.isEnabled else { self.finish(.idle); return }
+            switch result {
+            case .failure(let error): self.finish(.failed(error.localizedDescription))
+            case .success(let remote): self.resolve(remote)
+            }
+        }
+    }
+
+    private func resolve(_ remote: (snapshot: SettingsSnapshot, modified: Date)?) {
+        let local = SettingsSnapshot(defaults: defaults)
+        let localChange = local == lastLocal ? defaults.object(forKey: Key.localChange) as? Date : Date()
+        switch SettingsSnapshot.action(
+            local: local, localChange: localChange,
+            remote: remote?.snapshot, remoteChange: remote?.modified, base: storedBase
+        ) {
+        case .nothing:
+            storeBase(local)
+            finish(.synced(Date()))
+        case .apply:
+            guard let remote else { return }
+            remote.snapshot.apply(to: defaults)
+            didApplySettings()
+            // Loading can repair values; that is not a change by the user.
+            lastLocal = SettingsSnapshot(defaults: defaults)
+            storeBase(remote.snapshot)
+            finish(.synced(Date()))
+        case .upload:
+            write(local, modified: localChange ?? Date()) { [weak self] error in
+                guard let self else { return }
+                if let error {
+                    self.finish(.failed(error.localizedDescription))
+                } else {
+                    self.storeBase(local)
+                    self.finish(.synced(Date()))
+                }
+            }
+        }
+    }
+
+    private func finish(_ result: Status) {
+        isSyncing = false
+        status = isEnabled ? result : .idle
+        if needsAnotherPass {
+            needsAnotherPass = false
+            sync()
+        }
+    }
+
+    private var storedBase: SettingsSnapshot? {
+        defaults.data(forKey: Key.base).flatMap { try? SettingsSnapshot.decode($0).snapshot }
+    }
+
+    private func storeBase(_ snapshot: SettingsSnapshot) {
+        guard snapshot != storedBase else { return }
+        defaults.set(try? snapshot.encode(modified: Date()), forKey: Key.base)
+    }
+
+    // MARK: - File access
+
+    /// Calls back on the main thread, with nil if iCloud has no settings yet. Reading waits
+    /// for a download if needed, so it never runs on the main thread.
+    private func read(_ completion: @escaping (Result<(snapshot: SettingsSnapshot, modified: Date)?, Error>) -> Void) {
+        queue.async { [weak self] in
+            let result = Result { () throws -> (snapshot: SettingsSnapshot, modified: Date)? in
+                let files = FileManager.default
+                guard files.fileExists(atPath: Self.drive.path) else { throw CloudSyncFailure.unavailable }
+                // Before macOS 14, a file that is not downloaded has only a hidden stand-in.
+                let standIn = Self.folder.appendingPathComponent(".Settings.json.icloud")
+                guard files.fileExists(atPath: Self.file.path) || files.fileExists(atPath: standIn.path) else { return nil }
+                var coordinationError: NSError?
+                var contents: Result<Data, Error>?
+                NSFileCoordinator(filePresenter: self).coordinate(readingItemAt: Self.file, error: &coordinationError) { url in
+                    contents = Result { try Data(contentsOf: url) }
+                }
+                if let coordinationError { throw coordinationError }
+                guard let data = try contents?.get() else { return nil }
+                do {
+                    return try SettingsSnapshot.decode(data)
+                } catch SettingsSnapshot.Failure.newerVersion {
+                    throw CloudSyncFailure.newerVersion
+                } catch {
+                    throw CloudSyncFailure.unreadable
+                }
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    private func write(_ snapshot: SettingsSnapshot, modified: Date, completion: @escaping (Error?) -> Void) {
+        queue.async { [weak self] in
+            var failure: Error?
+            do {
+                let data = try snapshot.encode(modified: modified)
+                try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+                var coordinationError: NSError?
+                NSFileCoordinator(filePresenter: self).coordinate(
+                    writingItemAt: Self.file, options: .forReplacing, error: &coordinationError
+                ) { url in
+                    do { try data.write(to: url, options: .atomic) } catch { failure = error }
+                }
+                failure = failure ?? coordinationError
+            } catch {
+                failure = error
+            }
+            DispatchQueue.main.async { completion(failure) }
+        }
+    }
+
+    // MARK: - NSFilePresenter
+
+    let presentedItemOperationQueue = OperationQueue.main
+    var presentedItemURL: URL? { Self.folder }
+    func presentedItemDidChange() { sync() }
+    func presentedSubitemDidChange(at url: URL) { sync() }
+}
+
+private enum CloudSyncFailure: LocalizedError {
+    case unavailable, unreadable, newerVersion
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: return L10n.text("iCloud Drive is turned off on this Mac.")
+        case .unreadable: return L10n.text("The settings in iCloud Drive could not be read.")
+        case .newerVersion: return L10n.text("Another Mac uses a newer version. Update Fan Control on this Mac.")
+        }
+    }
+}

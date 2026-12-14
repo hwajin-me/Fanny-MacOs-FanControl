@@ -263,6 +263,7 @@ struct SettingsView: View {
             } header: {
                 Text("Appearance")
             }
+            CloudSyncSection()
             UpdateSection()
         }
         .formStyle(.grouped)

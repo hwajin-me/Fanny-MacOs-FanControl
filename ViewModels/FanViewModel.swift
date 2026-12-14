@@ -136,7 +136,6 @@ class FanViewModel: ObservableObject {
     private var isStatusUpdateInProgress = false
     
     private let helper = HelperClient()
-    var helperPath: String { HelperClient.path }
     var isProfileControlRunning: Bool { isRulesEngineEnabled && isAuthorized }
     private var screensSleeping = false
     private var hasPublishedReading = false
@@ -149,7 +148,7 @@ class FanViewModel: ObservableObject {
 
     /// Blocks until macOS controls the fans again, including fans set by hand: without
     /// this app nothing would raise a manual speed when the Mac gets hot. An update calls this before it
-    /// replaces the app, because the new helper is not authorized to do it.
+    /// replaces the app, because the new version may need another authorization first.
     @discardableResult
     func releaseFansBeforeExit() -> Bool {
         guard isAuthorized,
@@ -204,24 +203,15 @@ class FanViewModel: ObservableObject {
     func checkAuthorization() { isAuthorized = HelperClient.isAuthorized }
 
     func authorize() {
-        let path = helperPath
-        guard FileManager.default.fileExists(atPath: path) else {
+        guard let command = try? HelperClient.installCommand() else {
             self.errorMessage = L10n.text("Helper tool ‘smc-helper’ not found. Please verify project compilation.")
             return
         }
-        
-        // The path is embedded as an escaped AppleScript string and quoted for the
-        // shell with `quoted form of`, so quotes or `$(...)` in the bundle path
-        // cannot inject commands into this root shell. Only the setuid bit is
-        // needed; setgid (`+s`) would also grant the wheel group.
-        let appleScriptPath = path
+        let escaped = command
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
-        let appleScriptSource = """
-        set helperPath to "\(appleScriptPath)"
-        do shell script "chown root:wheel " & quoted form of helperPath & " && chmod u+s " & quoted form of helperPath with administrator privileges
-        """
-        
+        let appleScriptSource = "do shell script \"\(escaped)\" with administrator privileges"
+
         guard let appleScript = NSAppleScript(source: appleScriptSource) else {
             self.errorMessage = L10n.text("Failed to compile authorization script.")
             return
@@ -234,15 +224,11 @@ class FanViewModel: ObservableObject {
             DispatchQueue.main.async {
                 if let err = error {
                     let desc = err[NSAppleScript.errorMessage] as? String ?? L10n.text("Authorization rejected or failed.")
-                    if desc.contains("Read-only file system") {
-                        self.errorMessage = L10n.text("Move Fan Control to Applications before authorizing. The helper tool can’t be configured on a read-only disk image.")
-                    } else {
-                        self.errorMessage = desc
-                    }
-                    self.isAuthorized = false
+                    self.errorMessage = desc
+                    self.checkAuthorization()
                 } else {
                     self.errorMessage = nil
-                    self.isAuthorized = true
+                    self.checkAuthorization()
                     self.updateStatus()
                 }
             }

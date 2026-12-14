@@ -13,6 +13,12 @@ struct FanControlApp: App {
         menuBar = MenuBarController(viewModel: viewModel)
         UpdateController.shared.willReplaceApp = { viewModel.releaseFansBeforeExit() }
         UpdateController.shared.startAutomaticChecks()
+        CloudSync.shared.prepare = { viewModel.saveProfiles() }
+        CloudSync.shared.didApplySettings = {
+            viewModel.loadProfiles()
+            viewModel.loadResponseSettings()
+        }
+        CloudSync.shared.start()
     }
 
     var body: some Scene {

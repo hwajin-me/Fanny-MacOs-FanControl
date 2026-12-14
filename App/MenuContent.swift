@@ -138,7 +138,7 @@ struct FanActions: View {
                 }
                 Button("Reset All to Auto") { viewModel.resetAll() }
             }
-            .disabled(viewModel.fans.isEmpty)
+            .disabled(!viewModel.hasFans)
         }
     }
 }

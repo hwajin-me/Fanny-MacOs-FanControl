@@ -113,6 +113,10 @@ struct MenuBarOptions: Equatable {
     var showsGPU = false
     var showsBattery = false
 
+    func allowsAnimation(power: PowerConditions) -> Bool {
+        animates && !power.isLowPowerMode && (!power.isOnBattery || animatesOnBattery)
+    }
+
     static func load(from defaults: UserDefaults = .standard) -> MenuBarOptions {
         func value<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
             defaults.string(forKey: key).flatMap(T.init(rawValue:)) ?? fallback
@@ -463,14 +467,18 @@ final class MenuBarController: ObservableObject {
 
     private func refresh() {
         // Defer even preference changes until AppKit releases the menu anchor.
-        guard !viewModel.isMenuOpen else { return }
+        guard !isScreenAsleep, !viewModel.isMenuOpen else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
         let content = options.content(for: viewModel.live, cache: widthCache)
         if content.widthSample != widthSample { widthSample = content.widthSample }
         if content.title != title { title = content.title }
 
         let power = viewModel.powerConditions
-        let moves = options.animates && content.level > 0 && !isScreenAsleep
-            && !power.isLowPowerMode && (!power.isOnBattery || options.animatesOnBattery)
+        let moves = options.allowsAnimation(power: power) && content.level > 0
+            && MenuBarIconRenderer.frameCount(for: content.icon) > 1
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         // Do not render unused animation frames, especially for changing temperature colours.
         let newFrames = moves

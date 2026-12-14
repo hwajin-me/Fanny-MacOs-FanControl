@@ -52,7 +52,7 @@ struct ContentView: View {
                         .help(viewModel.isProfileControlRunning
                             ? L10n.text("Manual changes turn profile control off.")
                             : L10n.text("Reset All to Auto"))
-                        .disabled(!viewModel.isAuthorized || viewModel.fans.isEmpty)
+                        .disabled(!viewModel.isAuthorized || !viewModel.hasFans)
                     }
                 }
         }
@@ -65,9 +65,9 @@ struct ContentView: View {
     @ViewBuilder
     private var detail: some View {
         switch viewModel.selectedPage {
-        case .dashboard: DashboardView(viewModel: viewModel)
-        case .rules: RulesEngineView(viewModel: viewModel)
-        case .menuBar: MenuBarSettingsView(viewModel: viewModel)
+        case .dashboard: DashboardView(viewModel: viewModel, readings: viewModel.windowReadings)
+        case .rules: RulesEngineView(viewModel: viewModel, readings: viewModel.windowReadings)
+        case .menuBar: MenuBarSettingsView(viewModel: viewModel, readings: viewModel.windowReadings)
         case .settings: SettingsView(viewModel: viewModel)
         }
     }
@@ -77,6 +77,7 @@ struct ContentView: View {
 
 struct DashboardView: View {
     @ObservedObject var viewModel: FanViewModel
+    @ObservedObject var readings: FanViewModel.WindowReadings
 
     var body: some View {
         ScrollView {
@@ -85,9 +86,9 @@ struct DashboardView: View {
                     AuthorizationCard(viewModel: viewModel)
                 }
 
-                if viewModel.fans.isEmpty {
+                if readings.value.fans.isEmpty {
                     VStack(spacing: 12) {
-                        if viewModel.cpuTemp != nil || viewModel.gpuTemp != nil || viewModel.batteryTemp != nil {
+                        if !readings.value.temperatures.isEmpty {
                             Image(systemName: "fanblades.slash")
                                 .font(.title2)
                                 .foregroundStyle(.secondary)
@@ -106,7 +107,7 @@ struct DashboardView: View {
                     .card()
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16, alignment: .top)], spacing: 16) {
-                        ForEach(viewModel.fans) { fan in
+                        ForEach(readings.value.fans) { fan in
                             FanControlRow(fan: fan, viewModel: viewModel).equatable()
                         }
                     }
@@ -120,7 +121,7 @@ struct DashboardView: View {
                             .padding(.horizontal, 4)
                     }
 
-                    if viewModel.isAuthorized && viewModel.fans.count > 1 {
+                    if viewModel.isAuthorized && readings.value.fans.count > 1 {
                         Toggle(isOn: $viewModel.linkedFans) {
                             Label("Sync All Fans Together", systemImage: "link")
                         }
@@ -131,14 +132,14 @@ struct DashboardView: View {
                     }
                 }
 
-                TempHistoryChartView(history: viewModel.displayedHistory)
+                TempHistoryChartView(history: readings.history)
                     // Redraw the chart only for a new record, not for every reading.
                     .equatable()
             }
             .padding(20)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            StatusBar(viewModel: viewModel)
+            StatusBar(viewModel: viewModel, readings: viewModel.windowReadings)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
         }
@@ -148,6 +149,7 @@ struct DashboardView: View {
 /// Live readings that stay visible above the scrolling dashboard.
 private struct StatusBar: View {
     @ObservedObject var viewModel: FanViewModel
+    @ObservedObject var readings: FanViewModel.WindowReadings
 
     var body: some View {
         // In a narrow window the icons alone identify the sensors, which leaves room for
@@ -195,11 +197,11 @@ private struct StatusBar: View {
     }
 
     private func temperature(of sensor: TriggerRule.SensorType) -> String {
-        viewModel.getTempFor(sensor: sensor).map { String(format: "%.1f°C", $0) } ?? "--"
+        readings.value.temperatures[sensor].map { String(format: "%.1f°C", $0) } ?? "--"
     }
 
     private func accessibleTemperature(of sensor: TriggerRule.SensorType) -> String {
-        viewModel.getTempFor(sensor: sensor).map { String(format: "%.1f°C", $0) } ?? L10n.text("Unavailable")
+        readings.value.temperatures[sensor].map { String(format: "%.1f°C", $0) } ?? L10n.text("Unavailable")
     }
 
     private var controlStatus: (text: String, icon: String) {
@@ -212,7 +214,7 @@ private struct StatusBar: View {
             }
             return (profile.displayName, "person.crop.rectangle.stack")
         }
-        if viewModel.fans.contains(where: \.isManual) {
+        if readings.value.fans.contains(where: \.isManual) {
             return (L10n.text("Manual"), "hand.raised")
         }
         return (L10n.text("Managed by macOS"), "checkmark.circle")

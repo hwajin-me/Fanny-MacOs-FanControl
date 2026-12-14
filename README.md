@@ -21,7 +21,13 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.2.4](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.4)
+## What’s new in [2.2.5](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.5)
+
+When Fan Control is only monitoring your Mac, it reads sensors less often on battery. The dashboard updates every two seconds on battery and every three seconds in Low Power Mode. With the window hidden, monitoring runs every six or ten seconds respectively.
+
+Active fan curves and pending control changes still use a one-second polling interval. Confirmed mode and manual target changes bypass the display rate limit. The menu bar preview follows the same battery and Low Power Mode animation settings as the menu bar icon.
+
+### Target display fix in 2.2.4
 
 The dashboard now shows the target reported by each fan as soon as it enters Manual mode. During a slider drag, it previews the value you are choosing.
 
@@ -114,7 +120,7 @@ scripts/test.sh
 open "Fan Control.app"
 ```
 
-The tests cover rules and profiles, sync, updates, sensor and fan status, and menu layout. After the checks, run `.build/tests/menu-tests --benchmark` to compare cold and cached label formatting with synthetic readings.
+The tests cover rules and profiles, sync, updates, sensor and fan status, power-aware polling, and menu layout. After the checks, run `.build/tests/menu-tests --benchmark` to compare cold and cached label formatting with synthetic readings.
 
 The build produces a universal app and helper targeting macOS 13, plus a DMG or a fallback ZIP. It uses a Developer ID certificate when available and otherwise signs ad hoc. For a local Apple silicon build with ad hoc signing, run `ARCHS=arm64 SIGNING_IDENTITY=- ./build.sh`.
 

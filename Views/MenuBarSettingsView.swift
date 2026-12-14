@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuBarSettingsView: View {
     @ObservedObject var viewModel: FanViewModel
+    @ObservedObject var readings: FanViewModel.WindowReadings
 
     @AppStorage(MenuBarOptions.Key.icon) private var icon = MenuBarIcon.fan
     @AppStorage(MenuBarOptions.Key.fanStyle) private var fanStyle = FanStyle.round
@@ -33,7 +34,7 @@ struct MenuBarSettingsView: View {
     @State private var widthCache = MenuBarOptions.WidthCache()
 
     var body: some View {
-        let content = options.content(for: viewModel.live, cache: widthCache)
+        let content = options.content(for: readings.value, cache: widthCache)
         Form {
             Section {
                 HStack(spacing: 12) {
@@ -88,7 +89,7 @@ struct MenuBarSettingsView: View {
                             Text(verbatim: $0.string(for: sampleFan)).tag($0)
                         }
                     }
-                    if viewModel.fans.count > 1 {
+                    if readings.value.fans.count > 1 {
                         Picker("Fan", selection: $fanSource) {
                             ForEach(MenuBarFanSource.allCases) { Text($0.label).tag($0) }
                         }
@@ -129,7 +130,8 @@ struct MenuBarSettingsView: View {
     }
 
     private func preview(_ content: MenuBarOptions.Content, scheme: ColorScheme) -> some View {
-        let shouldAnimate = animates && viewModel.isWindowVisible && isAppActive && !isScreenAsleep
+        let shouldAnimate = options.allowsAnimation(power: readings.power) && content.level > 0
+            && viewModel.isWindowVisible && isAppActive && !isScreenAsleep
         return HStack(spacing: 4) {
             AnimatedMenuBarIcon(content: content, style: fanStyle, animates: shouldAnimate)
             if let title = content.title {
@@ -244,15 +246,16 @@ private struct AnimatedMenuBarIcon: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let frames = MenuBarIconRenderer.frames(for: content, style: style)
         let renderingMode: Image.TemplateRenderingMode = content.color == nil ? .template : .original
-        if animates && !reduceMotion && frames.count > 1 {
+        if animates && !reduceMotion && MenuBarIconRenderer.frameCount(for: content.icon) > 1 {
+            let frames = MenuBarIconRenderer.frames(for: content, style: style)
             let interval = content.icon == .fan ? 1.0 / 7 : 0.75
             TimelineView(.periodic(from: .now, by: interval)) { context in
                 Image(nsImage: frames[Int(context.date.timeIntervalSinceReferenceDate / interval) % frames.count])
                     .renderingMode(renderingMode)
             }
-        } else if let image = frames.first {
+        } else if let image = MenuBarIconRenderer.image(for: content.icon, style: style,
+                                                         level: content.level, color: content.color) {
             Image(nsImage: image)
                 .renderingMode(renderingMode)
         }

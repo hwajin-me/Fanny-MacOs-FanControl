@@ -5,12 +5,26 @@ import ServiceManagement
 
 // MARK: - View Model
 class FanViewModel: ObservableObject {
-    // Copies of `live` for the window and the menu. They stand still while neither is
-    // visible, because SwiftUI would otherwise redraw a hidden window every second.
-    @Published private(set) var fans: [FanJSON] = []
-    @Published private(set) var cpuTemp: Double? = nil
-    @Published private(set) var gpuTemp: Double? = nil
-    @Published private(set) var batteryTemp: Double? = nil
+    // Navigation, application commands and profile editors do not need every
+    // RPM change. Only the visible live pages subscribe to this object.
+    final class WindowReadings: ObservableObject {
+        let objectWillChange = ObservableObjectPublisher()
+        private(set) var value = Reading()
+        private(set) var history: [TempRecord] = []
+        private(set) var power = PowerConditions()
+
+        func update(_ reading: Reading, history records: [TempRecord], power conditions: PowerConditions) {
+            guard value != reading || history != records || power != conditions else { return }
+            objectWillChange.send()
+            value = reading
+            history = records
+            power = conditions
+        }
+    }
+
+    let windowReadings = WindowReadings()
+    @Published private(set) var hasFans = false
+    private var lastDisplayUpdate: TimeInterval = 0
 
     /// The latest reading, used by the rules and the menu bar label.
     struct Reading: Equatable {
@@ -19,8 +33,6 @@ class FanViewModel: ObservableObject {
     }
     private(set) var live = Reading()
     let liveDidChange = PassthroughSubject<Void, Never>()
-    /// Follows `tempHistory` while the window is visible.
-    @Published private(set) var displayedHistory: [TempRecord] = []
     private let history = TempHistoryStore()
     private var tempHistory: [TempRecord] { history.tempHistory }
 
@@ -196,6 +208,16 @@ class FanViewModel: ObservableObject {
         loadResponseSettings()
         history.loadHistory()
         observeMenus()
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.interfaceVisibilityChanged()
+            }
+        }
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange,
+                                               object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.screensSleeping else { return }
+            self.updateStatus()
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
@@ -213,8 +235,10 @@ class FanViewModel: ObservableObject {
             self?.restartPollingIfNeeded()
         }
         workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.screensSleeping = false
-            self?.restartPollingIfNeeded()
+            guard let self else { return }
+            self.screensSleeping = false
+            self.menuReadings.update(self.live)
+            self.interfaceVisibilityChanged()
         }
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
@@ -267,8 +291,7 @@ class FanViewModel: ObservableObject {
 
     func startPolling(readImmediately: Bool = true) {
         timer?.invalidate()
-        guard !screensSleeping || (isRulesEngineEnabled && isAuthorized) || wasRuleApplied || controlRequestPending else { timer = nil; return }
-        let interval = pollingInterval
+        guard let interval = refreshPolicy.sensorInterval else { timer = nil; return }
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.updateStatus()
         }
@@ -281,22 +304,19 @@ class FanViewModel: ObservableObject {
     }
 
     private func restartPollingIfNeeded() {
-        if screensSleeping && !(isRulesEngineEnabled && isAuthorized) && !wasRuleApplied && !controlRequestPending {
-            timer?.invalidate()
-            timer = nil
-        } else if timer == nil || timer?.timeInterval != pollingInterval {
-            let faster = timer.map { pollingInterval < $0.timeInterval } ?? true
-            startPolling(readImmediately: faster)
-        }
+        let interval = refreshPolicy.sensorInterval
+        guard timer?.timeInterval != interval else { return }
+        let faster = interval.map { $0 < (timer?.timeInterval ?? .infinity) } ?? false
+        startPolling(readImmediately: faster)
     }
 
-    private var pollingInterval: TimeInterval {
-        // Automatic rules always have the same one-second response time, whether the
-        // window is visible or not. Without them only the menu bar needs new values.
-        // A profile that leaves the fans to macOS only has to notice changed conditions.
-        let controlsFans = isProfileControlRunning
-            && (activeProfile?.mode != .system || wasRuleApplied || controlRequestPending)
-        return controlsFans || isInterfaceVisible ? 1.0 : 3.0
+    private var refreshPolicy: RefreshPolicy {
+        RefreshPolicy(power: powerConditions, visible: isInterfaceVisible, active: NSApp?.isActive == true,
+                      asleep: screensSleeping, profileEnabled: isProfileControlRunning,
+                      controlling: isProfileControlRunning && activeProfile?.mode != .system,
+                      manual: manualControlRequested || live.fans.contains(where: \.isManual),
+                      pending: wasRuleApplied || controlRequestPending || userControlPending > 0 ||
+                          pendingUserAction != nil || needsControlReset)
     }
 
     /// An open menu shows a snapshot, so it need not accelerate background polling.
@@ -343,7 +363,7 @@ class FanViewModel: ObservableObject {
                 self.menuTrackingChanged.send(self.isMenuOpen)
                 if !self.isMenuOpen {
                     self.menuReadings.update(self.live)
-                    self.publishLiveReading()
+                    if self.isInterfaceVisible { self.publishLiveReading() }
                 }
             }
         }
@@ -354,15 +374,13 @@ class FanViewModel: ObservableObject {
         restartPollingIfNeeded()
     }
 
-    private func publishLiveReading() {
-        // FanActions also observes this model. Publishing dashboard changes during
-        // menu tracking can replace the highlighted row, even with frozen readings.
-        guard !isMenuOpen else { return }
-        if fans != live.fans { fans = live.fans }
-        if cpuTemp != live.temperatures[.cpu] { cpuTemp = live.temperatures[.cpu] }
-        if gpuTemp != live.temperatures[.gpu] { gpuTemp = live.temperatures[.gpu] }
-        if batteryTemp != live.temperatures[.battery] { batteryTemp = live.temperatures[.battery] }
-        if displayedHistory != tempHistory { displayedHistory = tempHistory }
+    private func publishLiveReading(force: Bool = true) {
+        guard !isMenuOpen, !screensSleeping else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard force || refreshPolicy.shouldPublish(elapsed: now - lastDisplayUpdate,
+                                                   old: windowReadings.value.fans, new: live.fans) else { return }
+        lastDisplayUpdate = now
+        windowReadings.update(live, history: tempHistory, power: powerConditions)
     }
 
     func updateStatus() {
@@ -379,17 +397,18 @@ class FanViewModel: ObservableObject {
                 guard let self else { return }
                 self.isStatusUpdateInProgress = false
                 guard generation == self.readingGeneration else { self.updateStatus(); return }
-                if conditions != self.powerConditions {
+                let powerChanged = conditions != self.powerConditions
+                if powerChanged {
                     self.powerConditions = conditions
                     self.updateActiveProfile()
-                    self.liveDidChange.send()
                 }
-                self.accept(status ?? SystemStatusJSON(fans: [], cpuTemp: nil, gpuTemp: nil, batteryTemp: nil))
+                self.accept(status ?? SystemStatusJSON(fans: [], cpuTemp: nil, gpuTemp: nil, batteryTemp: nil),
+                            powerChanged: powerChanged)
             }
         }
     }
 
-    private func accept(_ status: SystemStatusJSON) {
+    private func accept(_ status: SystemStatusJSON, powerChanged: Bool) {
         var reading = Reading(fans: status.fans)
         for (sensor, value) in [
             (TriggerRule.SensorType.cpu, status.cpuTemp), (.gpu, status.gpuTemp), (.battery, status.batteryTemp)
@@ -398,12 +417,16 @@ class FanViewModel: ObservableObject {
         }
         var feedback = modeFeedback
         feedback.confirm(reading.fans)
-        if feedback != modeFeedback { modeFeedback = feedback }
-        if reading != live {
+        let confirmed = feedback != modeFeedback
+        if confirmed { modeFeedback = feedback }
+        let changed = reading != live
+        if changed {
             live = reading
-            menuReadings.update(reading)
-            liveDidChange.send()
+            let available = !reading.fans.isEmpty
+            if hasFans != available { hasFans = available }
+            if !screensSleeping { menuReadings.update(reading) }
         }
+        if !screensSleeping && (changed || powerChanged) { liveDidChange.send() }
         if wasRuleApplied {
             for fan in reading.fans {
                 modeMismatchCounts[fan.id] = fan.isManual ? 0 : modeMismatchCounts[fan.id, default: 0] + 1
@@ -418,7 +441,7 @@ class FanViewModel: ObservableObject {
         restartPollingIfNeeded()
         history.recordHistoryIfNeeded(temperatures: live.temperatures, fans: live.fans)
         if isInterfaceVisible || (!hasPublishedReading && (!reading.fans.isEmpty || !reading.temperatures.isEmpty)) {
-            publishLiveReading()
+            publishLiveReading(force: !hasPublishedReading || confirmed || powerChanged)
             hasPublishedReading = true
         }
     }
@@ -659,14 +682,6 @@ class FanViewModel: ObservableObject {
             }
         } else if wasRuleApplied {
             releaseRuleControl()
-        }
-    }
-    
-    func getTempFor(sensor: TriggerRule.SensorType) -> Double? {
-        switch sensor {
-        case .cpu: return cpuTemp
-        case .gpu: return gpuTemp
-        case .battery: return batteryTemp
         }
     }
     

@@ -6,6 +6,12 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.2.5
+
+- Reduce monitoring frequency on battery, in Low Power Mode and when the app is inactive. Keep the one-second interval for active control and pending writes.
+- Publish one snapshot to live views when readings change. Skip hidden window updates and suspend menu drawing while displays sleep.
+- Respect battery animation preferences in the menu bar preview. Add regression tests for power states, sleep, mode changes and duplicate readings.
+
 ## 2.2.4
 
 - Fix a stale slider and target label after switching from Auto to Manual. Use the device target except during a slider drag.

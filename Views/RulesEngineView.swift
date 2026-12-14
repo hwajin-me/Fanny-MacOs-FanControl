@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - Fan Rules
 struct RulesEngineView: View {
     @ObservedObject var viewModel: FanViewModel
+    @ObservedObject var readings: FanViewModel.WindowReadings
     @State private var expandedRules: Set<UUID> = []
     @State private var showsResponse = false
     @State private var dropTargetRuleID: UUID?
@@ -68,7 +69,7 @@ struct RulesEngineView: View {
                 && viewModel.activeProfileID == viewModel.editedProfileID
                 && viewModel.activeRuleID == rule.id,
             isDropTarget: dropTargetRuleID == rule.id,
-            currentTemp: viewModel.getTempFor(sensor: rule.sensor),
+            currentTemp: readings.value.temperatures[rule.sensor],
             isExpanded: Binding(
                 get: { expandedRules.contains(rule.id) },
                 set: { expanded in

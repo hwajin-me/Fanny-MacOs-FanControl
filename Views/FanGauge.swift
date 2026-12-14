@@ -1,21 +1,20 @@
 import SwiftUI
 
-/// A stationary symbol and a native level indicator. RPM is announced by the row.
+/// Actual speed relative to the hardware maximum, independent of the manual range.
 struct FanGauge: View, Equatable {
     let percent: Int
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "fanblades")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(.secondary)
-            Gauge(value: Double(percent), in: 0...100) { Text("RPM") }
-                .gaugeStyle(.linearCapacity)
-                .labelsHidden()
-                .controlSize(.small)
-                .tint(.accentColor)
+        ZStack {
+            Circle().stroke(Color.secondary.opacity(0.14), lineWidth: 3)
+            Circle().trim(from: 0, to: CGFloat(percent) / 100)
+                .stroke(Color(nsColor: FanPalette.blue), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "fanblades.fill")
+                .font(.system(size: 19, weight: .regular))
+                .foregroundStyle(Color(nsColor: FanPalette.blue))
         }
-        .frame(width: 54)
+        .frame(width: 40, height: 40)
         .transaction { $0.animation = nil }
         .accessibilityHidden(true)
     }

@@ -82,11 +82,11 @@ struct DashboardView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if !viewModel.isAuthorized && !readings.fans.isEmpty {
+                if !viewModel.isAuthorized && readings.state == .available {
                     AuthorizationCard(viewModel: viewModel)
                 }
 
-                if readings.fans.isEmpty {
+                if readings.state != .available {
                     Group {
                         switch readings.state {
                         case .loading:
@@ -101,11 +101,7 @@ struct DashboardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .card()
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 16, alignment: .top)], spacing: 16) {
-                        ForEach(readings.fans) { fan in
-                            FanControlRow(fan: fan, viewModel: viewModel).equatable()
-                        }
-                    }
+                    FanPanel(viewModel: viewModel, readings: readings.panel)
 
                     if viewModel.isProfileControlRunning {
                         Label("Manual changes turn profile control off.", systemImage: "info.circle")
@@ -115,21 +111,11 @@ struct DashboardView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 4)
                     }
-
-                    if viewModel.isAuthorized && readings.fans.count > 1 {
-                        Toggle(isOn: $viewModel.linkedFans) {
-                            Label("Sync All Fans Together", systemImage: "link")
-                        }
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 4)
-                    }
                 }
 
-                if !readings.sensors.isEmpty || !readings.fans.isEmpty {
+                if !readings.sensors.isEmpty || readings.state == .available {
                     TempHistoryChartView(history: readings.history, sensors: readings.sensors,
-                                         hasFans: !readings.fans.isEmpty, timeBucket: readings.timeBucket).equatable()
+                                         hasFans: readings.state == .available, timeBucket: readings.timeBucket).equatable()
                 } else if readings.state != .loading {
                     Text("Temperature data unavailable").foregroundStyle(.secondary)
                 }
@@ -141,6 +127,33 @@ struct DashboardView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
         }
+    }
+}
+
+private struct FanPanel: View {
+    @ObservedObject var viewModel: FanViewModel
+    @ObservedObject var readings: FanViewModel.FanPanelReadings
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Fans").font(.headline)
+                Spacer()
+                if viewModel.isAuthorized && readings.fans.count > 1 {
+                    Toggle("Sync All Fans Together", isOn: $viewModel.linkedFans)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(.callout)
+                }
+            }
+            .padding(.bottom, 10)
+            ForEach(readings.fans) { fan in
+                Divider()
+                FanControlRow(fan: fan, viewModel: viewModel).equatable()
+            }
+        }
+        .padding(.bottom, -6)
+        .card()
     }
 }
 

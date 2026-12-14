@@ -2,7 +2,32 @@ import Foundation
 import Combine
 
 enum DashboardTests {
+    private final class Actions: DashboardFanActions {
+        func changeFanMode(fanId: Int, mode: Int) { preconditionFailure("No hardware writes") }
+        func changeFanSpeed(fanId: Int, speed: Int) { preconditionFailure("No hardware writes") }
+    }
+
     @MainActor static func run() {
+        let actions = Actions()
+        func panel(_ rpm: Int, target: Int = 4000, mode: Int = 1, authorized: Bool = true,
+                   feedback: FanModeFeedback = .empty) -> FanControlRow {
+            let reading = FanJSON(id: 0, name: "Fan 0", currentSpeed: rpm, minSpeed: 1200,
+                                  maxSpeed: 6000, targetSpeed: target, mode: mode)
+            return FanControlRow(fan: reading, actions: actions, authorized: authorized,
+                                 profileRunning: false, feedback: feedback)
+        }
+        let base = panel(3000)
+        for rpm in 3001...4000 {
+            let next = panel(rpm)
+            precondition(base != next && base.controls == next.controls)
+        }
+        var pending = FanModeFeedback.empty
+        _ = pending.begin(ids: [0], mode: 0)
+        precondition(base.controls != panel(3000, target: 4100).controls)
+        precondition(base.controls != panel(3000, mode: 0).controls)
+        precondition(base.controls != panel(3000, authorized: false).controls)
+        precondition(base.controls != panel(3000, feedback: pending).controls)
+        print("ok   1000 RPM-only changes keep controls equal; target, mode, permission and pending changes invalidate them")
         func fan(_ id: Int, mode: Int) -> FanJSON {
             FanJSON(id: id, name: "Fan", currentSpeed: 3000, minSpeed: 1000,
                     maxSpeed: 6000, targetSpeed: 3000, mode: mode)
@@ -26,6 +51,16 @@ enum DashboardTests {
         dashboard.update(.init(fans: dashboard.fans, availability: .available,
                                temperatures: [.cpu: 99]), records: [], now: start.addingTimeInterval(60))
         precondition(changes == 1)
+        var panelChanges = 0
+        let panelSubscription = dashboard.panel.objectWillChange.sink { panelChanges += 1 }
+        changes = 0
+        for rpm in 3001...4000 {
+            dashboard.update(.init(fans: [panel(rpm).fan], availability: .available,
+                                   temperatures: [.cpu: 99]), records: [], now: start.addingTimeInterval(60))
+        }
+        precondition(changes == 0 && panelChanges == 1000)
+        print("ok   1000 RPM updates reach only the fan panel, zero dashboard publications")
+        panelSubscription.cancel()
         subscription.cancel()
         print("ok   0/1/2/4/8 fans, 1000 temperature changes without fan grid publications")
         for (old, maximum) in [(1522, 5348), (1643, 5776)] {

@@ -21,9 +21,15 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.3.0](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.0)
+## What’s new in [2.3.1](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.1)
 
-- The dashboard adapts to fanless Macs and desktops. Static fan symbols and linear gauges show speed, and temperature-only updates skip the fan grid.
+- Compare current RPM, mode and target speed in a single panel. Narrow windows stack the controls. The stationary ring shows actual speed relative to the fan’s maximum.
+- In Manual mode, click the target RPM to choose Min, 20%, 50%, 80% or Max. The slider remains available for fine adjustments.
+- Isolate RPM updates from the history chart and unchanged controls. In a synthetic test, 1,000 RPM changes produced zero parent dashboard notifications.
+
+### Profiles and sync in [2.3.0](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.0)
+
+- The dashboard adapts to fanless Macs and desktops. Temperature-only updates skip the fan panel.
 - Choose profiles by exact Wi-Fi name, distance from a saved place, or both. [Set up automatic profiles](#hardware-and-automatic-profiles).
 - [iCloud sync](#icloud-settings) now includes saved conditions, profile control, pinned profiles and app preferences. Update all Macs before editing shared settings.
 
@@ -39,7 +45,7 @@ The dashboard now shows the target reported by each fan as soon as it enters Man
 
 ### Dashboard improvements in 2.2.3
 
-- The dashboard uses a stationary SF Symbol, a linear gauge and live RPM. Menu bar animation remains optional.
+- The dashboard uses a stationary SF Symbol, a circular gauge and live RPM. Menu bar animation remains optional.
 - Auto and Manual show the requested choice immediately. **Changing fan mode…** stays visible until the helper finishes and the app reads the mode back. If confirmation fails, check the reported mode before retrying.
 - Long history charts draw fewer points while preserving peaks and lows. Move the pointer across the chart to inspect the original samples.
 

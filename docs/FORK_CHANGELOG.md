@@ -6,6 +6,12 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.1
+
+- Compare current RPM, mode and target speed in a single panel. Narrow windows stack the controls. The stationary ring shows actual speed relative to the fan’s maximum.
+- In Manual mode, click the target RPM to choose Min, 20%, 50%, 80% or Max. The slider remains available for fine adjustments.
+- Isolate RPM updates from the history chart and unchanged controls. In a synthetic test, 1,000 RPM changes produced zero parent dashboard notifications.
+
 ## 2.3.0
 
 - Adapt the dashboard to available fans and sensors on notebooks, desktops and fanless Macs. Distinguish unavailable fan data from a reported count of zero.

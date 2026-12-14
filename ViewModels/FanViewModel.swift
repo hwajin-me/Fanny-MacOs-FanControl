@@ -7,8 +7,14 @@ import ServiceManagement
 class FanViewModel: ObservableObject {
     // Navigation, application commands and profile editors do not need every
     // RPM change. Only the visible live pages subscribe to this object.
+    // RPM changes should not cause layout of the scroll view or history chart.
+    final class FanPanelReadings: ObservableObject {
+        @Published fileprivate(set) var fans: [FanJSON] = []
+    }
+
     final class DashboardReadings: ObservableObject {
-        @Published private(set) var fans: [FanJSON] = []
+        let panel = FanPanelReadings()
+        var fans: [FanJSON] { panel.fans }
         @Published private(set) var state = FanAvailability.loading
         @Published private(set) var timeBucket = Int(Date().timeIntervalSince1970 / 30)
         @Published private(set) var sensors: Set<TriggerRule.SensorType> = []
@@ -17,7 +23,7 @@ class FanViewModel: ObservableObject {
         func update(_ reading: Reading, records: [TempRecord], now: Date = Date()) {
             let bucket = Int(now.timeIntervalSince1970 / 30)
             if timeBucket != bucket { timeBucket = bucket }
-            if fans != reading.fans { fans = reading.fans }
+            if panel.fans != reading.fans { panel.fans = reading.fans }
             if state != reading.availability { state = reading.availability }
             if !sensors.isSuperset(of: reading.temperatures.keys) { sensors.formUnion(reading.temperatures.keys) }
             if history != records { history = records }

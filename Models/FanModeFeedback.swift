@@ -6,7 +6,10 @@ struct FanModeFeedback: Equatable {
     private var requests: [Int: UUID] = [:]
     private var queued: [Int: Int] = [:]
     private var pending: [Int: Int] = [:]
-    private var awaitingRead = Set<Int>()
+    // The SMC can return the old mode briefly after the helper exits.
+    private var awaitingRead: [Int: TimeInterval] = [:]
+    private var lateModes: [Int: Int] = [:]
+    var isSettling: Bool { !awaitingRead.isEmpty }
     private(set) var failed = Set<Int>()
 
     subscript(fan: Int) -> Int? { pending[fan] }
@@ -17,7 +20,8 @@ struct FanModeFeedback: Equatable {
             requests[id] = request
             queued[id] = mode
             pending[id] = mode
-            awaitingRead.remove(id)
+            awaitingRead[id] = nil
+            lateModes[id] = nil
             failed.remove(id)
         }
         return request
@@ -33,24 +37,57 @@ struct FanModeFeedback: Equatable {
         }
     }
 
-    mutating func completed(_ id: Int, request: UUID, success: Bool) {
+    mutating func completed(_ id: Int, request: UUID, success: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard requests[id] == request else { return }
         requests[id] = nil
         queued[id] = nil
         if success {
-            awaitingRead.insert(id)
+            awaitingRead[id] = now + 2
         } else {
             pending[id] = nil
             failed.insert(id)
         }
     }
 
-    mutating func confirm(_ fans: [FanJSON]) {
-        for id in awaitingRead {
-            let actual = fans.first { $0.id == id }.map { $0.isManual ? 1 : 0 }
-            if actual != pending[id] { failed.insert(id) }
-            pending[id] = nil
+    mutating func confirm(_ fans: [FanJSON], now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        func mode(_ id: Int) -> Int? {
+            fans.first { $0.id == id }.map { $0.isManual ? 1 : 0 }
         }
-        awaitingRead.removeAll()
+        for (id, expected) in lateModes where mode(id) == expected {
+            failed.remove(id)
+            lateModes[id] = nil
+        }
+        for (id, deadline) in awaitingRead {
+            if mode(id) != pending[id] {
+                guard now >= deadline else { continue }
+                failed.insert(id)
+                lateModes[id] = pending[id]
+            }
+            pending[id] = nil
+            awaitingRead[id] = nil
+        }
+    }
+}
+
+extension FanJSON {
+    func fraction(forRPM rpm: Int) -> Double {
+        guard maxSpeed > minSpeed else { return 0 }
+        return min(1, max(0, (Double(rpm) - Double(minSpeed)) / Double(maxSpeed - minSpeed)))
+    }
+
+    func rpm(forFraction fraction: Double) -> Int {
+        let bounded = fraction.isFinite ? min(1, max(0, fraction)) : 0
+        return minSpeed + Int((Double(max(0, maxSpeed - minSpeed)) * bounded).rounded())
+    }
+
+    /// Do not switch automatic fans into manual mode just because linking was enabled.
+    static func linkedTarget(_ fans: [FanJSON]) -> Double? {
+        guard fans.count > 1, fans.allSatisfy(\.isManual) else { return nil }
+        return fans.map { $0.fraction(forRPM: $0.targetSpeed) }.max()
+    }
+
+    /// Linking must not slow a faster fan during the transition from system control.
+    static func linkedStart(_ fans: [FanJSON]) -> Double {
+        fans.map { $0.fraction(forRPM: $0.currentSpeed) }.max() ?? 0
     }
 }

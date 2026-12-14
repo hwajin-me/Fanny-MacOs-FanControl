@@ -264,3 +264,4 @@
 "Shared preference: do not start at login" = "공유 설정은 로그인 시 실행 안 함입니다.";
 "Apply on this Mac" = "이 Mac에 적용";
 "Check Login Items in System Settings and try again." = "시스템 설정에서 로그인 항목을 확인한 후 다시 시도하세요.";
+"Use the same percentage of each fan’s speed range." = "각 팬의 최저·최고 속도 범위에서 같은 비율로 조절합니다.";

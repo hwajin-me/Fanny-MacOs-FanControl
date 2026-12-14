@@ -21,7 +21,13 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.3.1](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.1)
+## What’s new in [2.3.2](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.2)
+
+- **Sync All Fans Together** now matches percentages across fans with different RPM ranges. Linking existing manual targets uses the highest target percentage. Automatic fans stay automatic until you select Manual.
+- After a successful mode command, allow two seconds for the hardware to report the change. A confirmed late reading clears the warning. Command failures still appear immediately.
+- Inspect history without rebuilding the chart on every pointer movement. On macOS 15 and later, each series renders as a single plot.
+
+### Fan panel in [2.3.1](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.1)
 
 - Compare current RPM, mode and target speed in a single panel. Narrow windows stack the controls. The stationary ring shows actual speed relative to the fan’s maximum.
 - In Manual mode, click the target RPM to choose Min, 20%, 50%, 80% or Max. The slider remains available for fine adjustments.
@@ -103,6 +109,10 @@ Display speeds as RPM, compact numbers, or percentages. Choose a fan, ring, dot,
 ![Menu bar appearance and reading options](screenshot2.png)
 
 </details>
+
+### Linked speed adjustments
+
+**Sync All Fans Together** uses the same percentage of each fan’s adjustable range. For example, 50% is halfway between that fan’s minimum and maximum RPM. Turning on sync while all fans are under manual control aligns them to the highest existing target percentage. Automatic fans remain automatic until you choose Manual. Loading the preference from iCloud does not issue a speed command.
 
 ### Hardware and automatic profiles
 

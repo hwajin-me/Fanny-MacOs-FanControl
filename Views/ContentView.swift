@@ -140,7 +140,10 @@ private struct FanPanel: View {
                 Text("Fans").font(.headline)
                 Spacer()
                 if viewModel.isAuthorized && readings.fans.count > 1 {
-                    Toggle("Sync All Fans Together", isOn: $viewModel.linkedFans)
+                    Toggle("Sync All Fans Together", isOn: Binding(
+                        get: { viewModel.linkedFans }, set: { viewModel.setFanLink($0) }
+                    ))
+                        .help("Use the same percentage of each fan’s speed range.")
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .font(.callout)

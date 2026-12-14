@@ -3,7 +3,7 @@ import SwiftUI
 /// Also allows layout tests to render controls without touching the SMC.
 protocol DashboardFanActions: AnyObject {
     func changeFanMode(fanId: Int, mode: Int)
-    func changeFanSpeed(fanId: Int, speed: Int)
+    func changeFanSpeed(fanId: Int, fraction: Double)
 }
 
 extension FanViewModel: DashboardFanActions {}
@@ -86,7 +86,7 @@ struct FanControls: View, Equatable {
         guard let target = dragTarget else { return }
         dragTarget = nil
         guard fan.isManual, authorized, pendingMode == nil else { return }
-        viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.clamped(to: speedRange).rounded()))
+        viewModel.changeFanSpeed(fanId: fan.id, fraction: fan.fraction(forRPM: Int(target.clamped(to: speedRange).rounded())))
     }
 
     private func cancelEdit() {
@@ -182,7 +182,10 @@ struct FanControls: View, Equatable {
             Slider(
                 value: Binding(
                     get: { sliderVal.clamped(to: speedRange) },
-                    set: { dragTarget = (($0 / 50).rounded() * 50).clamped(to: speedRange) }
+                    set: { value in
+                        let rounded = value >= speedRange.upperBound ? value : (value / 50).rounded() * 50
+                        dragTarget = rounded.clamped(to: speedRange)
+                    }
                 ),
                 in: Double(fan.minSpeed)...Double(max(fan.maxSpeed, fan.minSpeed + 1))
             ) {
@@ -215,8 +218,7 @@ struct FanControls: View, Equatable {
     private func presetButton(_ title: String, _ fraction: Double) -> some View {
         Button {
             cancelEdit()
-            let target = (Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction).clamped(to: speedRange)
-            viewModel.changeFanSpeed(fanId: fan.id, speed: Int(target.rounded()))
+            viewModel.changeFanSpeed(fanId: fan.id, fraction: fraction)
         } label: {
             Text(verbatim: title)
         }

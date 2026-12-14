@@ -6,6 +6,12 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.2
+
+- **Sync All Fans Together** now matches percentages across fans with different RPM ranges. Linking existing manual targets uses the highest target percentage. Automatic fans stay automatic until you select Manual.
+- After a successful mode command, allow two seconds for the hardware to report the change. A confirmed late reading clears the warning. Command failures still appear immediately.
+- Inspect history without rebuilding the chart on every pointer movement. On macOS 15 and later, each series renders as a single plot.
+
 ## 2.3.1
 
 - Compare current RPM, mode and target speed in a single panel. Narrow windows stack the controls. The stationary ring shows actual speed relative to the fan’s maximum.

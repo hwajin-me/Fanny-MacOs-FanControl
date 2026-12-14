@@ -51,7 +51,22 @@ struct TempHistoryChartView: View, Equatable {
     let hasFans: Bool
     let timeBucket: Int
 
-    @State private var hoveredTime: Date? = nil
+    // Only the two small cursor consumers observe movement. The chart and
+    // its axes keep their identity even with thousands of visible samples.
+    final class Cursor: ObservableObject {
+        @Published private(set) var time: Date?
+        func move(to next: Date?) {
+            if time != next { time = next }
+        }
+    }
+
+    private struct CursorLayer<Content: View>: View {
+        @ObservedObject var cursor: Cursor
+        @ViewBuilder let content: (Date?) -> Content
+        var body: some View { content(cursor.time) }
+    }
+
+    @State private var cursor = Cursor()
     @AppStorage("temperatureHistoryDisplayWindow") private var timeWindowRawValue = TimeWindow.twoHours.rawValue
     @AppStorage("showCPUHistory") private var showCPUHistory = true
     @AppStorage("showGPUHistory") private var showGPUHistory = true
@@ -62,6 +77,12 @@ struct TempHistoryChartView: View, Equatable {
         struct ID: Hashable { let record: UUID; let series: ChartSeries }
         let id: ID
         let series: ChartSeries
+        var seriesKey: String {
+            switch series {
+            case .sensor(let sensor): return sensor.rawValue
+            case .fanTarget: return "fanTarget"
+            }
+        }
         let time: Date
         let value: Double
     }
@@ -193,14 +214,6 @@ struct TempHistoryChartView: View, Equatable {
         let windowStart = now.addingTimeInterval(-selectedTimeWindow.interval)
         let pointsBySeries = cache.points
         let marks = cache.marks
-        let hoverPoints = hoveredTime.map { time in
-            displayedSeries.compactMap { HistoryCache.nearest(pointsBySeries[$0] ?? [], to: time) }
-        } ?? []
-        // This is the one values strip for the chart: live values normally,
-        // or values at the inspected instant while the pointer is in the graph.
-        let inspectionPoints = hoverPoints.isEmpty
-            ? displayedSeries.compactMap { pointsBySeries[$0]?.last }
-            : hoverPoints
         let chartScaleMaximum = cache.maximum
 
         VStack(alignment: .leading, spacing: 14) {
@@ -255,25 +268,32 @@ struct TempHistoryChartView: View, Equatable {
                     message: "No temperature data recorded in this time range yet."
                 )
             } else {
-                HStack(spacing: 10) {
-                    Text(verbatim: hoveredTime.map(timeText) ?? L10n.text("Now"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: summaryLabelWidth, alignment: .leading)
+                CursorLayer(cursor: cursor) { hoveredTime in
+                    let inspectionPoints = displayedSeries.compactMap { kind -> ChartPoint? in
+                        guard let values = pointsBySeries[kind] else { return nil }
+                        guard let hoveredTime else { return values.last }
+                        return HistoryCache.nearest(values, to: hoveredTime)
+                    }
+                    HStack(spacing: 10) {
+                        Text(verbatim: hoveredTime.map(timeText) ?? L10n.text("Now"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(width: summaryLabelWidth, alignment: .leading)
 
-                    if sensors.contains(.cpu) {
-                        inspectionColumn(for: .sensor(.cpu), in: inspectionPoints)
-                    }
-                    if sensors.contains(.gpu) {
-                        inspectionColumn(for: .sensor(.gpu), in: inspectionPoints)
-                    }
-                    if sensors.contains(.battery) {
-                        inspectionColumn(for: .sensor(.battery), in: inspectionPoints)
-                    }
-                    if hasFans {
-                        inspectionColumn(for: .fanTarget, in: inspectionPoints)
+                        if sensors.contains(.cpu) {
+                            inspectionColumn(for: .sensor(.cpu), in: inspectionPoints)
+                        }
+                        if sensors.contains(.gpu) {
+                            inspectionColumn(for: .sensor(.gpu), in: inspectionPoints)
+                        }
+                        if sensors.contains(.battery) {
+                            inspectionColumn(for: .sensor(.battery), in: inspectionPoints)
+                        }
+                        if hasFans {
+                            inspectionColumn(for: .fanTarget, in: inspectionPoints)
+                        }
                     }
                 }
                 .padding(.horizontal, 8)
@@ -312,45 +332,49 @@ struct TempHistoryChartView: View, Equatable {
                     .fixedSize(horizontal: false, vertical: true)
 
                 Chart {
-                    ForEach(selectedSensors, id: \.self) { sensor in
-                        ForEach(marks[.sensor(sensor)] ?? []) { point in
-                            LineMark(
-                                x: .value(L10n.text("Time"), point.time),
-                                y: .value(L10n.text("Temperature"), point.value),
-                                series: .value(L10n.text("Sensor"), sensor.displayName)
-                            )
-                            .foregroundStyle(sensor.color)
-                            .interpolationMethod(.monotone)
+                    if #available(macOS 15, *) {
+                        // One vectorized plot per series instead of a SwiftUI mark per sample.
+                        ForEach(selectedSensors, id: \.self) { sensor in
+                            LinePlot(marks[.sensor(sensor)] ?? [],
+                                     x: .value("Time", \.time),
+                                     y: .value(Text(sensor.displayName), \.value),
+                                     series: .value("Series", \.seriesKey))
+                                .foregroundStyle(sensor.color)
+                                .interpolationMethod(.monotone)
                         }
-                    }
-
-                    if hasFans && showFanTargetHistory {
-                        ForEach(marks[.fanTarget] ?? []) { point in
-                            LineMark(
-                                x: .value(L10n.text("Time"), point.time),
-                                y: .value(L10n.text("Fan target"), point.value),
-                                series: .value(L10n.text("Series"), L10n.text("Fan target"))
-                            )
-                            .foregroundStyle(Color(nsColor: FanPalette.blue))
-                            .lineStyle(StrokeStyle(lineWidth: 2.2))
-                            .interpolationMethod(.stepCenter)
+                        if hasFans && showFanTargetHistory {
+                            LinePlot(marks[.fanTarget] ?? [],
+                                     x: .value("Time", \.time),
+                                     y: .value("Fan target", \.value),
+                                     series: .value("Series", \.seriesKey))
+                                .foregroundStyle(Color(nsColor: FanPalette.blue))
+                                .lineStyle(StrokeStyle(lineWidth: 2.2))
+                                .interpolationMethod(.stepCenter)
                         }
-                    }
+                    } else {
+                        ForEach(selectedSensors, id: \.self) { sensor in
+                            ForEach(marks[.sensor(sensor)] ?? []) { point in
+                                LineMark(
+                                    x: .value(L10n.text("Time"), point.time),
+                                    y: .value(L10n.text("Temperature"), point.value),
+                                    series: .value(L10n.text("Sensor"), sensor.displayName)
+                                )
+                                .foregroundStyle(sensor.color)
+                                .interpolationMethod(.monotone)
+                            }
+                        }
 
-                    if let hoveredTime {
-                        RuleMark(x: .value(L10n.text("Time"), hoveredTime))
-                            .foregroundStyle(Color.primary.opacity(highContrast ? 0.45 : 0.25))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
-                            .accessibilityHidden(true)
-
-                        ForEach(hoverPoints) { point in
-                            PointMark(
-                                x: .value(L10n.text("Time"), point.time),
-                                y: .value(seriesName(point.series), point.value)
-                            )
-                            .foregroundStyle(seriesColor(point.series))
-                            .symbolSize(80)
-                            .accessibilityHidden(true)
+                        if hasFans && showFanTargetHistory {
+                            ForEach(marks[.fanTarget] ?? []) { point in
+                                LineMark(
+                                    x: .value(L10n.text("Time"), point.time),
+                                    y: .value(L10n.text("Fan target"), point.value),
+                                    series: .value(L10n.text("Series"), L10n.text("Fan target"))
+                                )
+                                .foregroundStyle(Color(nsColor: FanPalette.blue))
+                                .lineStyle(StrokeStyle(lineWidth: 2.2))
+                                .interpolationMethod(.stepCenter)
+                            }
                         }
                     }
                 }
@@ -395,6 +419,27 @@ struct TempHistoryChartView: View, Equatable {
                             }
                             return geometry[proxy.plotAreaFrame]
                         }()
+                        CursorLayer(cursor: cursor) { time in
+                            if let time, let x = proxy.position(forX: time) {
+                                Path { path in
+                                    path.move(to: CGPoint(x: x + plotFrame.minX, y: plotFrame.minY))
+                                    path.addLine(to: CGPoint(x: x + plotFrame.minX, y: plotFrame.maxY))
+                                }
+                                .stroke(Color.primary.opacity(highContrast ? 0.45 : 0.25),
+                                        style: StrokeStyle(lineWidth: 1, dash: [4]))
+                                ForEach(displayedSeries, id: \.self) { kind in
+                                    if let point = HistoryCache.nearest(pointsBySeries[kind] ?? [], to: time),
+                                       let px = proxy.position(forX: point.time),
+                                       let py = proxy.position(forY: point.value) {
+                                        Circle().fill(seriesColor(kind))
+                                            .frame(width: 9, height: 9)
+                                            .position(x: px + plotFrame.minX, y: py + plotFrame.minY)
+                                    }
+                                }
+                            }
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                         Rectangle()
                             .fill(Color.clear)
                             .contentShape(Rectangle())
@@ -404,7 +449,7 @@ struct TempHistoryChartView: View, Equatable {
                                         updateHoveredTime(at: value.location.x, in: plotFrame, using: proxy, from: pointsBySeries)
                                     }
                                     .onEnded { _ in
-                                        hoveredTime = nil
+                                        cursor.move(to: nil)
                                     }
                             )
                             .onContinuousHover { phase in
@@ -412,7 +457,7 @@ struct TempHistoryChartView: View, Equatable {
                                 case .active(let location):
                                     updateHoveredTime(at: location.x, in: plotFrame, using: proxy, from: pointsBySeries)
                                 case .ended:
-                                    hoveredTime = nil
+                                    cursor.move(to: nil)
                                 }
                             }
                     }
@@ -422,10 +467,10 @@ struct TempHistoryChartView: View, Equatable {
         }
         .card()
         .onChange(of: displayedSeries) { _ in
-            hoveredTime = nil
+            cursor.move(to: nil)
         }
         .onChange(of: timeWindowRawValue) { _ in
-            hoveredTime = nil
+            cursor.move(to: nil)
         }
     }
 
@@ -533,14 +578,12 @@ struct TempHistoryChartView: View, Equatable {
         let plotX = xPosition - plotFrame.origin.x
         guard plotX >= 0, plotX <= plotFrame.width,
               let date: Date = proxy.value(atX: plotX) else {
-            if hoveredTime != nil { hoveredTime = nil }
+            cursor.move(to: nil)
             return
         }
         let nearest = points.values.compactMap { HistoryCache.nearest($0, to: date) }.min {
             abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
         }?.time
-        if nearest != hoveredTime {
-            hoveredTime = nearest
-        }
+        cursor.move(to: nearest)
     }
 }

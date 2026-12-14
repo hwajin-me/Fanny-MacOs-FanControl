@@ -4,7 +4,7 @@ import Combine
 enum DashboardTests {
     private final class Actions: DashboardFanActions {
         func changeFanMode(fanId: Int, mode: Int) { preconditionFailure("No hardware writes") }
-        func changeFanSpeed(fanId: Int, speed: Int) { preconditionFailure("No hardware writes") }
+        func changeFanSpeed(fanId: Int, fraction: Double) { preconditionFailure("No hardware writes") }
     }
 
     @MainActor static func run() {
@@ -96,12 +96,43 @@ enum DashboardTests {
         feedback.confirm([fan(0, mode: 3)])
         precondition(feedback[0] == nil && feedback[1] == nil && feedback.failed == [1])
         let mismatch = feedback.begin(ids: [0, 1], mode: 1)
-        for id in 0...1 { feedback.completed(id, request: mismatch, success: true) }
-        feedback.confirm([fan(0, mode: 0)])
-        precondition(feedback.failed == [0, 1])
+        for id in 0...1 { feedback.completed(id, request: mismatch, success: true, now: 10) }
+        feedback.confirm([fan(0, mode: 0)], now: 10.1)
+        precondition(feedback.failed.isEmpty && feedback.isSettling && feedback[0] == 1)
+        feedback.confirm([fan(0, mode: 1)], now: 11)
+        precondition(feedback.failed.isEmpty && feedback[0] == nil && feedback[1] == 1)
+        feedback.confirm([fan(0, mode: 1)], now: 12.1)
+        precondition(feedback.failed == [1] && !feedback.isSettling)
+        feedback.confirm([fan(1, mode: 1)], now: 13)
+        precondition(feedback.failed.isEmpty)
+        let left = FanJSON(id: 0, name: "L", currentSpeed: 2500, minSpeed: 1499, maxSpeed: 5348, targetSpeed: 0, mode: 0)
+        let right = FanJSON(id: 1, name: "R", currentSpeed: 4000, minSpeed: 1499, maxSpeed: 5776, targetSpeed: 0, mode: 0)
+        precondition(FanJSON.linkedTarget([left, right]) == nil)
+        precondition(FanJSON.linkedTarget([left, fan(1, mode: 1)]) == nil)
+        precondition(FanJSON.linkedTarget([fan(0, mode: 1), fan(1, mode: 1)]) == 0.4)
+        let startFraction = FanJSON.linkedStart([left, right])
+        for f in [left, right] {
+            precondition(f.rpm(forFraction: startFraction) >= f.currentSpeed)
+            precondition(f.rpm(forFraction: 0) == f.minSpeed && f.rpm(forFraction: 1) == f.maxSpeed)
+            for percent in 0...100 {
+                let fraction = Double(percent) / 100
+                precondition(Int((100 * f.fraction(forRPM: f.rpm(forFraction: fraction))).rounded()) == percent)
+            }
+        }
+        precondition(left.rpm(forFraction: 0.5) == 3424 && right.rpm(forFraction: 0.5) == 3638)
+        print("ok   linked fan percentage for 0...100 and delayed mode readback")
         print("ok   linked mode feedback, stale completion, failure, missing fan and readback mismatch")
 
         typealias Cache = TempHistoryChartView.HistoryCache
+        let cursor = TempHistoryChartView.Cursor()
+        var moves = 0
+        let cursorSubscription = cursor.objectWillChange.sink { moves += 1 }
+        let stamp = Date()
+        for _ in 0..<1000 { cursor.move(to: stamp) }
+        cursor.move(to: nil)
+        precondition(moves == 2)
+        cursorSubscription.cancel()
+        print("ok   repeated pointer events on the same sample do not invalidate the cursor")
         let cache = Cache()
         let now = Date()
         let series: [TempHistoryChartView.ChartSeries] = [.sensor(.cpu), .sensor(.gpu), .sensor(.battery), .fanTarget]

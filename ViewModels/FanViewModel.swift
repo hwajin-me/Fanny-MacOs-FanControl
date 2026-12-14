@@ -351,7 +351,7 @@ class FanViewModel: ObservableObject {
                       asleep: screensSleeping, profileEnabled: isProfileControlRunning && live.availability != .fanless,
                       controlling: isProfileControlRunning && live.availability != .fanless && activeProfile?.mode != .system,
                       manual: manualControlRequested || live.fans.contains(where: \.isManual),
-                      pending: wasRuleApplied || controlRequestPending || userControlPending > 0 ||
+                      pending: modeFeedback.isSettling || wasRuleApplied || controlRequestPending || userControlPending > 0 ||
                           pendingUserAction != nil || needsControlReset)
     }
 
@@ -455,7 +455,7 @@ class FanViewModel: ObservableObject {
             reading.temperatures[sensor] = sanitizer.acceptTemperature(value, previous: live.temperatures[sensor], sensor: sensor)
         }
         var feedback = modeFeedback
-        feedback.confirm(reading.fans)
+        if userControlPending == 0 { feedback.confirm(reading.fans) }
         let confirmed = feedback != modeFeedback
         if confirmed { modeFeedback = feedback }
         let changed = reading != live
@@ -529,17 +529,19 @@ class FanViewModel: ObservableObject {
         guard isAuthorized, live.fans.contains(where: { $0.id == fanId }) else { return }
         let ids = linkedFans ? live.fans.map(\.id) : [fanId]
         guard !ids.allSatisfy({ modeFeedback[$0] == mode }) else { return }
+        let linked = linkedFans
         var feedback = modeFeedback
         _ = feedback.begin(ids: ids, mode: mode)
         performUserAction(feedback: feedback) { [weak self] in
             guard let self else { return }
             let queued = self.modeFeedback.takeQueued()
+            let start = linked ? FanJSON.linkedStart(self.live.fans) : nil
             for (id, mode, request) in queued {
                 guard let fan = self.live.fans.first(where: { $0.id == id }) else {
                     self.modeFeedback.completed(id, request: request, success: false)
                     continue
                 }
-                let speed = mode == 1 ? self.manualStartSpeed(of: fan) : nil
+                let speed = mode == 1 ? (start.map { fan.rpm(forFraction: $0) } ?? self.manualStartSpeed(of: fan)) : nil
                 self.setFanMode(fanId: id, mode: mode, speed: speed, request: request)
             }
         }
@@ -551,22 +553,31 @@ class FanViewModel: ObservableObject {
         fan.currentSpeed.clamped(to: fan.minSpeed...max(fan.maxSpeed, fan.minSpeed))
     }
 
-    func changeFanSpeed(fanId: Int, speed: Int) {
-        performUserAction { [weak self] in self?.applyUserFanSpeed(fanId: fanId, speed: speed) }
+    /// Only a local click can align existing manual targets. Loading synced
+    /// preferences must not issue a fan command or disable a profile.
+    func setFanLink(_ enabled: Bool) {
+        guard linkedFans != enabled else { return }
+        linkedFans = enabled
+        guard enabled, isAuthorized, !isRulesEngineEnabled, userControlPending == 0,
+              pendingUserAction == nil, !modeFeedback.isSettling,
+              let target = FanJSON.linkedTarget(live.fans),
+              live.fans.contains(where: { $0.rpm(forFraction: target) != $0.targetSpeed }) else { return }
+        setAllToPercentage(target)
     }
 
-    private func applyUserFanSpeed(fanId: Int, speed: Int) {
-        if linkedFans {
-            for fan in live.fans {
-                // Ensure we don't exceed the bounds of each specific fan
-                let boundedSpeed = min(max(speed, fan.minSpeed), fan.maxSpeed)
-                setFanMode(fanId: fan.id, mode: 1, speed: boundedSpeed)
+    func changeFanSpeed(fanId: Int, fraction: Double) {
+        guard fraction.isFinite, isAuthorized, live.fans.contains(where: { $0.id == fanId }) else { return }
+        let linked = linkedFans
+        // Match the whole percent displayed beside the slider on every fan.
+        let requested = linked ? (fraction * 100).rounded() / 100 : fraction
+        performUserAction { [weak self] in
+            guard let self else { return }
+            for fan in self.live.fans where linked || fan.id == fanId {
+                self.setFanMode(fanId: fan.id, mode: 1, speed: fan.rpm(forFraction: requested))
             }
-        } else {
-            setFanMode(fanId: fanId, mode: 1, speed: speed)
         }
     }
-    
+
     func resetAll() {
         performUserAction { [weak self] in self?.resetUserFans() }
     }
@@ -589,8 +600,7 @@ class FanViewModel: ObservableObject {
 
     private func applyUserPercentage(_ pct: Double) {
         for fan in live.fans {
-            let fraction = min(max(pct.isFinite ? pct : 0, 0), 1)
-            let speed = Int(Double(fan.minSpeed) + Double(fan.maxSpeed - fan.minSpeed) * fraction)
+            let speed = fan.rpm(forFraction: pct)
             setFanMode(fanId: fan.id, mode: 1, speed: speed)
         }
     }

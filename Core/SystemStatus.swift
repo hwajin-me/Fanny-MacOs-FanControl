@@ -48,19 +48,35 @@ enum SystemStatusReader {
         "TB0T", "TB1T", "TB2T", "Tw0P", "Ts0P", "Th0H"
     ]
 
+    static func rpm(_ value: Double?) -> Int? {
+        guard let value, value.isFinite, (0...100000).contains(value) else { return nil }
+        return Int(value)
+    }
+
+    /// Older Intel Macs report forced fans through a shared bit mask.
+    static func fanMode(index: Int, mode: Double?, forcedMask: Double?) -> Int {
+        if let forcedMask, forcedMask.isFinite, (0...65535).contains(forcedMask),
+           (0..<16).contains(index), Int(forcedMask) & (1 << index) != 0 { return 1 }
+        guard let mode, mode.isFinite, (0...255).contains(mode) else { return 0 }
+        return Int(mode)
+    }
+
     /// Reading needs no special privileges. SMC serializes access to its connection. Returns nil when the SMC does not report a fan count.
     static func read(from smc: SMC) -> SystemStatusJSON? {
-        guard let fanCount = smc.getValue("FNum") else { return nil }
+        guard let fanCount = smc.getValue("FNum"), fanCount.isFinite,
+              (0...10).contains(fanCount) else { return nil }
 
-        let fans = (0..<Int(fanCount)).map { index in
-            FanJSON(
+        let fans = (0..<Int(fanCount)).compactMap { index -> FanJSON? in
+            guard let minimum = rpm(smc.getValue("F\(index)Mn")),
+                  let maximum = rpm(smc.getValue("F\(index)Mx")), maximum > 0, maximum >= minimum else { return nil }
+            return FanJSON(
                 id: index,
                 name: smc.getStringValue("F\(index)ID") ?? "Fan \(index)",
-                currentSpeed: Int(smc.getValue("F\(index)Ac") ?? 0),
-                minSpeed: Int(smc.getValue("F\(index)Mn") ?? 0),
-                maxSpeed: Int(smc.getValue("F\(index)Mx") ?? 0),
-                targetSpeed: Int(smc.getValue("F\(index)Tg") ?? 0),
-                mode: Int(smc.getValue(smc.fanModeKey(index)) ?? 0)
+                currentSpeed: rpm(smc.getValue("F\(index)Ac")) ?? 0,
+                minSpeed: minimum,
+                maxSpeed: maximum,
+                targetSpeed: rpm(smc.getValue("F\(index)Tg")) ?? 0,
+                mode: fanMode(index: index, mode: smc.getValue(smc.fanModeKey(index)), forcedMask: smc.getValue("FS! "))
             )
         }
 

@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 
 /// Serializes helper writes so an older command cannot finish after a newer reset.
-final class HelperClient {
+final class HelperClient: @unchecked Sendable {
     /// The helper inside the app. macOS protects installed apps from changes, even by
     /// root, so it cannot get its privileges there and is copied to `path`.
     static var bundledPath: String { Bundle.main.bundlePath + "/Contents/MacOS/smc-helper" }
@@ -39,7 +39,8 @@ final class HelperClient {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
               let permissions = attributes[.posixPermissions] as? NSNumber,
               let owner = attributes[.ownerAccountID] as? NSNumber else { return false }
-        return permissions.intValue & 0o4000 != 0 && owner.intValue == 0
+        return permissions.intValue & 0o4023 == 0o4001 && owner.intValue == 0
+            && attributes[.type] as? FileAttributeType == .typeRegular
     }
 
     private struct Command {
@@ -100,8 +101,7 @@ final class HelperClient {
 
     private func run(_ command: Command) -> Bool {
         // Normal writes may spend several seconds waiting for thermalmonitord.
-        // Only termination imposes a deadline; truncating regular writes at three
-        // seconds would interrupt the helper's required handover delay.
+        // Leave enough time for the handover, but never block every later reset forever.
         if let deadline = command.deadline, deadline <= Date() { return false }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: Self.path)
@@ -118,8 +118,7 @@ final class HelperClient {
             return false
         }
         lock.unlock()
-        let timeout = command.deadline.map { DispatchTime.now() + max(0, $0.timeIntervalSinceNow) }
-            ?? DispatchTime.distantFuture
+        let timeout = DispatchTime.now() + max(0, command.deadline?.timeIntervalSinceNow ?? 60)
         let finished = exited.wait(timeout: timeout) == .success
         if !finished, process.isRunning {
             process.terminate()

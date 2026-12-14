@@ -52,6 +52,7 @@ func setFan(fanId: Int, mode: Int, speed: Int?) {
         // 1. Set mode to forced
         let modeSuccess = smc.setFanMode(fanId, mode: .forced)
         guard modeSuccess else {
+            _ = smc.resetFanControl()
             print("ERROR: Failed to set Fan \(fanId) mode to Manual")
             exit(1)
         }
@@ -61,6 +62,7 @@ func setFan(fanId: Int, mode: Int, speed: Int?) {
         if speedSuccess {
             print("SUCCESS: Fan \(fanId) set to Manual (\(targetSpeed) RPM)")
         } else {
+            _ = smc.resetFanControl()
             print("ERROR: Failed to set Fan \(fanId) speed to \(targetSpeed) RPM")
             exit(1)
         }
@@ -94,7 +96,11 @@ func main() {
         }
         // This runs as root and any local user can invoke it, so only accept
         // fans that exist and nonnegative speeds (setFanSpeed clamps to min/max).
-        let fanCount = Int(SMC.shared.getValue("FNum") ?? 0)
+        guard let count = SMC.shared.getValue("FNum"), count.isFinite, (0...10).contains(count) else {
+            print("ERROR: Invalid fan count")
+            exit(1)
+        }
+        let fanCount = Int(count)
         guard (0..<fanCount).contains(fanId) else {
             print("ERROR: Invalid fanId \(fanId); this Mac has \(fanCount) fan(s)")
             exit(1)

@@ -145,5 +145,13 @@ check(nonfiniteRule.thresholdTemp == 45 && nonfiniteRule.targetSpeedPercent == 5
 let nonfiniteFixed = try nonfiniteDecoder.decode(FanProfile.self, from: Data(#"{"id":"11111111-1111-1111-1111-111111111111","name":"X","fixedSpeedPercent":"NaN"}"#.utf8))
 check(nonfiniteFixed.fixedSpeedPercent == 50, "decoded nonfinite fixed value uses safe default")
 
+var cooling = ThermalController()
+let coolingStart = Date(timeIntervalSince1970: 100)
+_ = cooling.deadbandedRuleTarget(toward: 80, now: coolingStart)
+_ = cooling.deadbandedRuleTarget(toward: 50, now: coolingStart)
+_ = cooling.deadbandedRuleTarget(toward: 79, now: coolingStart.addingTimeInterval(4))
+check(cooling.deadbandedRuleTarget(toward: 50, now: coolingStart.addingTimeInterval(20)) == 80, "insignificant cooling cancels earlier confirmation")
+check(cooling.deadbandedRuleTarget(toward: 50, now: coolingStart.addingTimeInterval(28)) == 50, "renewed cooling needs a full confirmation interval")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

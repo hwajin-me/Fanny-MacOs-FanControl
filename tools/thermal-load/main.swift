@@ -194,7 +194,7 @@ func parsePlan(_ text: String) -> [LoadStep]? {
               let seconds = TimeInterval(values[0]),
               let cpu = Int(values[1]),
               let gpu = Int(values[2]),
-              seconds > 0,
+              seconds.isFinite, seconds > 0, seconds < Double(Int.max),
               (0...80).contains(cpu),
               (0...70).contains(gpu) else {
             return nil

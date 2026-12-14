@@ -421,13 +421,19 @@ final class MenuBarController: ObservableObject {
         let content = options.content(for: viewModel.live)
         if content.title != title { title = content.title }
 
-        // Cached images are identical objects as long as nothing visible has changed.
-        let newFrames = MenuBarIconRenderer.frames(for: content, style: options.fanStyle)
+        let power = viewModel.powerConditions
+        let moves = options.animates && content.level > 0 && !isScreenAsleep
+            && !power.isLowPowerMode && (!power.isOnBattery || options.animatesOnBattery)
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // Do not render unused animation frames, especially for changing temperature colours.
+        let newFrames = moves
+            ? MenuBarIconRenderer.frames(for: content, style: options.fanStyle)
+            : MenuBarIconRenderer.image(for: content.icon, style: options.fanStyle, level: content.level, color: content.color).map { [$0] } ?? []
         if !newFrames.elementsEqual(frames, by: ===) {
             frames = newFrames
             showFrame(frame)
         }
-        updateTimer(icon: content.icon, ratio: content.level)
+        updateTimer(icon: content.icon, ratio: content.level, moves: moves)
     }
 
     private func showFrame(_ index: Int) {
@@ -436,14 +442,8 @@ final class MenuBarController: ObservableObject {
         if next !== image { image = next }
     }
 
-    private func updateTimer(icon: MenuBarIcon, ratio: Double) {
-        let power = viewModel.powerConditions
-        let savesEnergy = power.isLowPowerMode || (power.isOnBattery && !options.animatesOnBattery)
-        let moves = options.animates && frames.count > 1 && ratio > 0
-            && !isScreenAsleep && !savesEnergy
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-
-        guard moves else {
+    private func updateTimer(icon: MenuBarIcon, ratio: Double, moves: Bool) {
+        guard moves && frames.count > 1 else {
             timer?.invalidate()
             timer = nil
             if frame != 0 { showFrame(0) }

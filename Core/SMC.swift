@@ -211,6 +211,15 @@ public class SMC {
         return kIOReturnSuccess
     }
 
+    public func refreshAfterWake() {
+        lock.lock()
+        defer { lock.unlock() }
+        absentKeys.removeAll()
+        keyInfoCache.removeAll()
+        staticValues.removeAll()
+        _fanModeKeyIsLower = nil
+    }
+
     public func getValue(_ key: String) -> Double? {
         lock.lock()
         defer { lock.unlock() }
@@ -236,7 +245,7 @@ public class SMC {
         if val.dataSize > 0 {
             // Filter empty data, but allow zero values for mode/status keys
             if val.bytes.first(where: { $0 != 0 }) == nil && 
-                val.key != "FS! " && 
+                val.key != "FS! " && val.key != "FNum" &&
                 !val.key.hasSuffix("Md") && 
                 !val.key.hasSuffix("md") &&
                 !val.key.hasSuffix("Mn") {
@@ -468,8 +477,11 @@ public class SMC {
     public func setFanSpeed(_ id: Int, speed: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard let maxSpeed = self.getValue("F\(id)Mx") else { return false }
-        let minSpeed = Int(self.getValue("F\(id)Mn") ?? 0)
+        guard let maxSpeed = self.getValue("F\(id)Mx"), maxSpeed.isFinite,
+              (1...100000).contains(maxSpeed),
+              let minimum = self.getValue("F\(id)Mn"), minimum.isFinite,
+              (0...maxSpeed).contains(minimum) else { return false }
+        let minSpeed = Int(minimum)
         let targetSpeed = max(min(speed, Int(maxSpeed)), minSpeed)
 
         #if arch(arm64)
@@ -500,10 +512,13 @@ public class SMC {
             value.bytes[2] = bytes[2]
             value.bytes[3] = bytes[3]
         } else if value.dataType == "fpe2" {
+            guard targetSpeed <= 16383 else { return false }
             value.bytes[0] = UInt8(targetSpeed >> 6)
             value.bytes[1] = UInt8((targetSpeed << 2) ^ ((targetSpeed >> 6) << 8))
             value.bytes[2] = UInt8(0)
             value.bytes[3] = UInt8(0)
+        } else {
+            return false
         }
 
         #if arch(arm64)
@@ -551,6 +566,7 @@ public class SMC {
             print(smcError("read", key: modeKey, result: modeRead))
             return false
         }
+        if modeVal.bytes[0] == 1 { return true }
         modeVal.bytes[0] = 1
         if write(modeVal) == kIOReturnSuccess {
             return true
@@ -595,6 +611,7 @@ public class SMC {
     public func resetFanControl() -> Bool {
         lock.lock()
         defer { lock.unlock() }
+        guard let count = getValue("FNum"), count.isFinite, (0...10).contains(count) else { return false }
         var success = true
         var hasFtst = false
         var ftstVal = SMCVal_t("Ftst")
@@ -616,7 +633,6 @@ public class SMC {
         }
         #endif
 
-        guard let count = getValue("FNum") else { return false }
         for i in 0..<Int(count) {
             if !setFanMode(i, mode: .automatic) {
                 success = false

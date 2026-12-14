@@ -14,24 +14,11 @@ final class TempHistoryStore {
         }
     }
 
-    func maximumTemperatureStep(for sensor: TriggerRule.SensorType) -> Double {
-        switch sensor {
-        case .cpu, .gpu:
-            return 25.0
-        case .battery:
-            return 8.0
-        }
-    }
-
     func cleanHistory(_ records: [TempRecord]) -> [TempRecord] {
-        var previousCPU: Double? = nil
-        var previousGPU: Double? = nil
-        var previousBattery: Double? = nil
-
         return records.map { record in
-            let cpu = cleanHistoricalTemperature(record.cpu, previous: &previousCPU, sensor: .cpu)
-            let gpu = cleanHistoricalTemperature(record.gpu, previous: &previousGPU, sensor: .gpu)
-            let battery = cleanHistoricalTemperature(record.battery, previous: &previousBattery, sensor: .battery)
+            let cpu = cleanHistoricalTemperature(record.cpu, sensor: .cpu)
+            let gpu = cleanHistoricalTemperature(record.gpu, sensor: .gpu)
+            let battery = cleanHistoricalTemperature(record.battery, sensor: .battery)
             let fanTargetPercent = record.fanTargetPercent.flatMap { candidate in
                 candidate.isFinite && (0.0...100.0).contains(candidate) ? candidate : nil
             }
@@ -48,7 +35,6 @@ final class TempHistoryStore {
 
     func cleanHistoricalTemperature(
         _ candidate: Double?,
-        previous: inout Double?,
         sensor: TriggerRule.SensorType
     ) -> Double? {
         guard let candidate,
@@ -56,11 +42,6 @@ final class TempHistoryStore {
               temperatureBounds(for: sensor).contains(candidate) else {
             return nil
         }
-        if let previous,
-           abs(candidate - previous) > maximumTemperatureStep(for: sensor) {
-            return nil
-        }
-        previous = candidate
         return candidate
     }
 
@@ -123,7 +104,8 @@ final class TempHistoryStore {
         if let data = UserDefaults.standard.data(forKey: "tempHistory"),
            let decoded = try? JSONDecoder().decode([TempRecord].self, from: data) {
             let cutoff = Date().addingTimeInterval(-historyRetentionInterval)
-            self.tempHistory = cleanHistory(decoded).filter { $0.timestamp >= cutoff }
+            let now = Date()
+            self.tempHistory = cleanHistory(decoded.filter { $0.timestamp >= cutoff && $0.timestamp <= now }.sorted { $0.timestamp < $1.timestamp })
             self.lastHistoryRecordTime = self.tempHistory.last?.timestamp
         }
     }

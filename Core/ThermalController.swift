@@ -78,6 +78,7 @@ struct ThermalController {
         }
 
         guard desiredPercent == 0 || abs(change) >= minimumCommandChangePercent else {
+            clearCoolingConfirmation()
             return previous
         }
 

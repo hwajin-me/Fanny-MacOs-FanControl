@@ -54,6 +54,14 @@ check(action(a, old, a, new, nil) == .nothing, "equal settings")
 check(action(a, new, c, old, a) == .apply, "only iCloud changed")
 check(action(c, old, a, new, a) == .upload, "only this Mac changed")
 check(action(c, new, d, old, a) == .upload && action(c, old, d, new, a) == .apply, "later change wins")
+for invalid in [
+    #"{"version":true,"modified":1,"settings":{}}"#,
+    #"{"version":0,"modified":1,"settings":{}}"#,
+    #"{"version":1,"modified":true,"settings":{}}"#,
+    #"{"version":1,"modified":1,"settings":{"menuBarAnimates":1}}"#,
+    #"{"version":1,"modified":1,"settings":{"coolingConfirmationSeconds":true}}"#
+] { check(refused(invalid) == .unreadable, "reject ambiguous JSON types: \(invalid)") }
+
 for name in ["a", "b", "c", "d"] { UserDefaults.standard.removePersistentDomain(forName: "fanny.sync-tests.\(name)") }
 
 print(failures == 0 ? "All checks passed" : "\(failures) checks failed")

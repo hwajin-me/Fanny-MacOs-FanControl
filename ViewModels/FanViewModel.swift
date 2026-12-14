@@ -121,12 +121,16 @@ class FanViewModel: ObservableObject {
         }
     }
     private var wasRuleApplied = false
+    private var needsControlReset = false
     /// Kept while the fans slow down after its rule has cleared.
     private var drivingSensor: TriggerRule.SensorType?
     private var lastSetSpeedPercent: Double? = nil
     var response = ThermalController()
     private var sanitizer = TemperatureSanitizer()
     private var controlRequestPending = false
+    private var manualControlRequested = false
+    private var userControlPending = 0
+    private var isReleasingFans = false
     private var pendingUserAction: (() -> Void)?
     private var modeMismatchCounts: [Int: Int] = [:]
     private let emergencyBypassPercent = RuleEvaluator.emergencyPercent
@@ -134,6 +138,7 @@ class FanViewModel: ObservableObject {
     
     private var timer: Timer? = nil
     private var isStatusUpdateInProgress = false
+    private var readingGeneration = 0
     
     private let helper = HelperClient()
     var isProfileControlRunning: Bool { isRulesEngineEnabled && isAuthorized }
@@ -143,22 +148,39 @@ class FanViewModel: ObservableObject {
     private var hasCheckedForAbandonedControl = false
 
     private func terminate() {
-        releaseFansBeforeExit()
         history.saveHistory()
     }
 
-    /// Blocks until macOS controls the fans again, including fans set by hand: without
-    /// this app nothing would raise a manual speed when the Mac gets hot. An update calls this before it
-    /// replaces the app, because the new version may need another authorization first.
-    @discardableResult
-    func releaseFansBeforeExit() -> Bool {
-        guard isAuthorized,
-              wasRuleApplied || controlRequestPending || live.fans.contains(where: \.isManual) else { return true }
-        // Normally a fraction of a second. The limit covers the handover that an
-        // interrupted speed change can leave behind on Apple Silicon.
-        guard helper.resetAllSync(timeout: 8) else { return false }
+    /// Quit and updates wait off the main thread until macOS controls the fans again. With
+    /// `isFinal`, nothing can take the fans back before the app has ended.
+    @MainActor
+    func releaseFansBeforeExit(isFinal: Bool = false) async -> Bool {
+        guard !isReleasingFans else { return false }
+        guard wasRuleApplied || controlRequestPending || manualControlRequested
+            || (isAuthorized && live.fans.contains(where: \.isManual)) else { return true }
+        guard isAuthorized else {
+            errorMessage = L10n.text("The fans could not be returned to macOS. Try again.")
+            return false
+        }
+        isReleasingFans = true
+        pendingUserAction = nil
+        let helper = self.helper
+        let success = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: helper.resetAllSync(timeout: 8))
+            }
+        }
+        isReleasingFans = success && isFinal
+        guard success else {
+            errorMessage = L10n.text("The fans could not be returned to macOS. Try again.")
+            return false
+        }
         wasRuleApplied = false
+        needsControlReset = false
+        manualControlRequested = false
         controlRequestPending = false
+        lastSetSpeedPercent = nil
+        response.resetRuleResponse()
         return true
     }
 
@@ -182,8 +204,11 @@ class FanViewModel: ObservableObject {
         workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.lastSetSpeedPercent = nil
+            self.readingGeneration += 1
+            self.live.temperatures.removeAll()
             self.response.resetRuleResponse()
             self.sanitizer = TemperatureSanitizer()
+            self.smcQueue.async { self.smc.refreshAfterWake() }
             self.modeMismatchCounts.removeAll()
             self.updateStatus()
         }
@@ -317,6 +342,7 @@ class FanViewModel: ObservableObject {
     func updateStatus() {
         guard !isStatusUpdateInProgress else { return }
         isStatusUpdateInProgress = true
+        let generation = readingGeneration
 
         // Sensors are read in this process. Starting the helper for every reading cost
         // far more energy than the reading itself; it is needed only to change speeds.
@@ -326,6 +352,7 @@ class FanViewModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isStatusUpdateInProgress = false
+                guard generation == self.readingGeneration else { self.updateStatus(); return }
                 if conditions != self.powerConditions {
                     self.powerConditions = conditions
                     self.updateActiveProfile()
@@ -353,6 +380,9 @@ class FanViewModel: ObservableObject {
                 if modeMismatchCounts[fan.id, default: 0] >= 3 { lastSetSpeedPercent = nil }
             }
         }
+        if userControlPending == 0, !status.fans.isEmpty, !status.fans.contains(where: \.isManual) {
+            manualControlRequested = false
+        }
         adoptManualFans(status.fans)
         evaluateRules()
         restartPollingIfNeeded()
@@ -364,14 +394,23 @@ class FanViewModel: ObservableObject {
     }
 
     func setFanMode(fanId: Int, mode: Int, speed: Int? = nil) {
+        guard isAuthorized, !isReleasingFans else { return }
+        if mode == 1 { manualControlRequested = true }
+        userControlPending += 1
+        readingGeneration += 1
+        restartPollingIfNeeded()
         helper.set(fan: fanId, mode: mode, speed: speed) { [weak self] success in
-            DispatchQueue.main.async { if success { self?.updateStatus() } }
+            guard let self else { return }
+            self.userControlPending -= 1
+            self.readingGeneration += 1
+            if success { self.updateStatus() }
         }
     }
 
     /// Finish releasing profile ownership before applying an explicit command. If a
     /// reset fails, the next poll retries it and retains the latest user action.
     private func performUserAction(_ action: @escaping () -> Void) {
+        guard !isReleasingFans else { return }
         pendingUserAction = action
         hasCheckedForAbandonedControl = true
         helper.cancelPending()
@@ -396,12 +435,12 @@ class FanViewModel: ObservableObject {
 
     private func applyUserFanMode(fanId: Int, mode: Int) {
         if linkedFans {
-            for fan in fans {
+            for fan in live.fans {
                 let targetSpeed = mode == 1 ? manualStartSpeed(of: fan) : nil
                 setFanMode(fanId: fan.id, mode: mode, speed: targetSpeed)
             }
         } else {
-            if let fan = fans.first(where: { $0.id == fanId }) {
+            if let fan = live.fans.first(where: { $0.id == fanId }) {
                 let targetSpeed = mode == 1 ? manualStartSpeed(of: fan) : nil
                 setFanMode(fanId: fanId, mode: mode, speed: targetSpeed)
             }
@@ -414,7 +453,7 @@ class FanViewModel: ObservableObject {
 
     private func applyUserFanSpeed(fanId: Int, speed: Int) {
         if linkedFans {
-            for fan in fans {
+            for fan in live.fans {
                 // Ensure we don't exceed the bounds of each specific fan
                 let boundedSpeed = min(max(speed, fan.minSpeed), fan.maxSpeed)
                 setFanMode(fanId: fan.id, mode: 1, speed: boundedSpeed)
@@ -432,6 +471,8 @@ class FanViewModel: ObservableObject {
         helper.reset { [weak self] success in
             DispatchQueue.main.async {
                 if success {
+                    self?.manualControlRequested = false
+                    self?.restartPollingIfNeeded()
                     self?.updateStatus()
                 }
             }
@@ -451,7 +492,7 @@ class FanViewModel: ObservableObject {
     }
 
     private func releaseRuleControl() {
-        guard wasRuleApplied, !controlRequestPending else { return }
+        guard wasRuleApplied, !controlRequestPending, !isReleasingFans else { return }
         controlRequestPending = true
         helper.reset { [weak self] success in
             DispatchQueue.main.async {
@@ -459,6 +500,8 @@ class FanViewModel: ObservableObject {
                 self.controlRequestPending = false
                 if success {
                     self.wasRuleApplied = false
+                    self.needsControlReset = false
+                    self.manualControlRequested = false
                     self.drivingSensor = nil
                     self.lastSetSpeedPercent = nil
                     self.response.resetRuleResponse()
@@ -490,6 +533,10 @@ class FanViewModel: ObservableObject {
                         self.controlRequestPending = false
                         self.lastSetSpeedPercent = allSucceeded && self.isRulesEngineEnabled ? percent : nil
                         if allSucceeded { self.modeMismatchCounts.removeAll() }
+                        else {
+                            self.needsControlReset = true
+                            self.releaseRuleControl()
+                        }
                     }
                 }
             }
@@ -497,8 +544,13 @@ class FanViewModel: ObservableObject {
     }
 
     func evaluateRules() {
-        guard isAuthorized else { return }
-        guard isRulesEngineEnabled else { releaseRuleControl(); return }
+        guard isAuthorized, !isReleasingFans else { return }
+        if needsControlReset { releaseRuleControl(); return }
+        guard isRulesEngineEnabled else {
+            if activeRuleID != nil { activeRuleID = nil }
+            releaseRuleControl()
+            return
+        }
         guard !controlRequestPending else { return }
         if activeProfile?.mode == .system {
             if activeRuleID != nil { activeRuleID = nil }

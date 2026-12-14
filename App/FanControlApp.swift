@@ -11,7 +11,8 @@ struct FanControlApp: App {
         let viewModel = FanViewModel()
         _viewModel = StateObject(wrappedValue: viewModel)
         menuBar = MenuBarController(viewModel: viewModel)
-        UpdateController.shared.willReplaceApp = { viewModel.releaseFansBeforeExit() }
+        UpdateController.shared.willReplaceApp = { await viewModel.releaseFansBeforeExit() }
+        appDelegate.releaseFans = { await viewModel.releaseFansBeforeExit(isFinal: true) }
         UpdateController.shared.startAutomaticChecks()
         CloudSync.shared.prepare = { viewModel.saveProfiles() }
         CloudSync.shared.didApplySettings = {
@@ -41,6 +42,30 @@ struct FanControlApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var releaseFans: () async -> Bool = { true }
+    private var terminationPending = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !terminationPending else { return .terminateLater }
+        terminationPending = true
+        Task { @MainActor in
+            var quits = await releaseFans()
+            if !quits {
+                // Without a way out, a broken helper would also block logging out.
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = L10n.text("The fans could not be returned to macOS. Try again.")
+                alert.addButton(withTitle: L10n.text("Cancel"))
+                alert.addButton(withTitle: L10n.text("Quit Anyway"))
+                sender.activate(ignoringOtherApps: true)
+                quits = alert.runModal() == .alertSecondButtonReturn
+            }
+            terminationPending = false
+            sender.reply(toApplicationShouldTerminate: quits)
+        }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Not tied to the window, which macOS may leave closed at launch.
         if UserDefaults.standard.bool(forKey: "runInAccessoryMode") {

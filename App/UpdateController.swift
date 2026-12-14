@@ -21,7 +21,7 @@ import Security
     }
 
     /// Runs right before the installed app is replaced. Returns false to cancel.
-    var willReplaceApp: () -> Bool = { true }
+    var willReplaceApp: () async -> Bool = { true }
 
     private let lastCheckKey = "lastUpdateCheck"
     private var scheduler: NSBackgroundActivityScheduler?
@@ -149,7 +149,7 @@ import Security
             try await Self.command("/usr/bin/hdiutil", ["detach", mount.path])
             mounted = false
             // The new version may need another helper, which is not authorized yet.
-            guard willReplaceApp() else { throw UpdateFailure.fansNotReleased }
+            guard await willReplaceApp() else { throw UpdateFailure.fansNotReleased }
             _ = try fm.replaceItemAt(installed, withItemAt: replacement, options: .usingNewMetadataOnly)
             try? fm.removeItem(at: staging)
             try? fm.removeItem(at: temporary)

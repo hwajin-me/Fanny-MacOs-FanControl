@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// The settings that all Macs of one user share, as a JSON document. Values that belong to
 /// one Mac stay out: whether profile control is on, the pinned profile and the history.
@@ -48,21 +49,27 @@ struct SettingsSnapshot: Equatable {
     /// values that do not fit are refused before they can reach the fan rules.
     static func decode(_ data: Data) throws -> (snapshot: Self, modified: Date) {
         guard let document = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let version = document["version"] as? Int,
-              let modified = document["modified"] as? Double,
+              let versionNumber = document["version"] as? NSNumber,
+              CFGetTypeID(versionNumber) != CFBooleanGetTypeID(),
+              let version = document["version"] as? Int, version >= 1,
+              let modifiedNumber = document["modified"] as? NSNumber,
+              CFGetTypeID(modifiedNumber) != CFBooleanGetTypeID(),
+              let modified = document["modified"] as? Double, modified.isFinite,
               let values = document["settings"] as? [String: Any] else { throw Failure.unreadable }
         guard version <= Self.version else { throw Failure.newerVersion }
         var snapshot = Self(settings: [:])
         for (key, value) in values where keys.contains(key) {
             if let range = numberRanges[key] {
-                guard let number = value as? Double else { throw Failure.unreadable }
+                guard let raw = value as? NSNumber, CFGetTypeID(raw) != CFBooleanGetTypeID(),
+                      let number = value as? Double, number.isFinite else { throw Failure.unreadable }
                 snapshot.settings[key] = clamp(number, to: range)
                 continue
             }
             let isValid: Bool
             switch key {
             case _ where jsonKeys.contains(key): isValid = containsDefaultProfile(value)
-            case _ where flagKeys.contains(key): isValid = value is Bool
+            case _ where flagKeys.contains(key):
+                isValid = (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
             default: isValid = value is String
             }
             guard isValid else { throw Failure.unreadable }

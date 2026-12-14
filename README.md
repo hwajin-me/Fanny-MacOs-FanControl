@@ -1,3 +1,5 @@
+<img src="app_icon.png" width="96" height="96" alt="">
+
 # Fan Control for macOS
 
 Monitor fan speeds and temperatures from the menu bar. Let macOS manage cooling, set a speed by hand, or switch between fan curves as your Mac moves between battery and external power.
@@ -21,7 +23,7 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 ## What’s new in [2.2.2](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.2)
 
-The menu bar reserves space for changing RPM and temperature readings. While a menu is open, the displayed readings and icon stay in place so you can move the pointer between items. Sensor sampling and fan control continue in the background. Close the menu to see the latest readings.
+A simpler four-blade icon makes Fan Control easier to spot in the Dock. The menu bar reserves space for changing RPM and temperature readings. While a menu is open, the displayed readings and icon stay in place so you can move the pointer between items. Sensor sampling and fan control continue in the background. Close the menu to see the latest readings.
 
 ## Menus and shortcuts
 

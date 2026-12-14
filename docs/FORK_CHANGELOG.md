@@ -8,6 +8,7 @@ request, not as a replacement for the main README.
 
 ## 2.2.2
 
+- Simplify the app icon to a single four-blade fan with a clear center and no outer ring.
 - Reserve space for temperature and speed changes in the menu bar and settings preview.
 - Hold readings and animation steady while navigating menus and submenus. Apply the latest readings and display options when the last menu closes.
 - Reuse the width sample until preferences or fan limits change. Opening the menu alone no longer increases the sensor polling rate.

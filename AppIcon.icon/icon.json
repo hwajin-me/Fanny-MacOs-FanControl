@@ -3,8 +3,8 @@
     {
       "value": {
         "linear-gradient": [
-          "display-p3:0.55,0.66,0.77,1",
-          "display-p3:0.28,0.39,0.52,1"
+          "display-p3:0.28,0.78,0.94,1",
+          "display-p3:0.065,0.33,0.81,1"
         ],
         "orientation": {
           "start": {
@@ -27,39 +27,8 @@
     {
       "layers": [
         {
-          "image-name": "hub.svg",
-          "name": "hub",
-          "glass": true,
-          "fill-specializations": [
-            {
-              "value": {
-                "solid": "display-p3:1,1,1,1"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "display-p3:1,1,1,1"
-              }
-            }
-          ]
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.3
-      },
-      "specular": true,
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "blades.svg",
-          "name": "blades",
+          "image-name": "fan.svg",
+          "name": "Fan",
           "glass": true,
           "fill-specializations": [
             {
@@ -104,33 +73,12 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0.22
       },
       "specular": true,
       "translucency": {
         "enabled": true,
-        "value": 0.25
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "housing.svg",
-          "name": "housing",
-          "fill": {
-            "solid": "display-p3:1,1,1,0.42"
-          },
-          "glass": true
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.3
-      },
-      "specular": true,
-      "translucency": {
-        "enabled": true,
-        "value": 0.5
+        "value": 0.1
       }
     }
   ],

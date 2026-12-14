@@ -130,7 +130,6 @@ class FanViewModel: ObservableObject {
     private var controlRequestPending = false
     private var manualControlRequested = false
     private var userControlPending = 0
-    private var isReleasingFans = false
     private var pendingUserAction: (() -> Void)?
     private var modeMismatchCounts: [Int: Int] = [:]
     private let emergencyBypassPercent = RuleEvaluator.emergencyPercent
@@ -151,30 +150,16 @@ class FanViewModel: ObservableObject {
         history.saveHistory()
     }
 
-    /// Quit and updates wait off the main thread until macOS controls the fans again. With
-    /// `isFinal`, nothing can take the fans back before the app has ended.
-    @MainActor
-    func releaseFansBeforeExit(isFinal: Bool = false) async -> Bool {
-        guard !isReleasingFans else { return false }
+    /// Blocks until macOS controls the fans again, including fans set by hand: without this
+    /// app nothing would raise a manual speed when the Mac gets hot. This must not wait for
+    /// the main queue, since an update quits the app from there.
+    func releaseFansBeforeExit() -> Bool {
         guard wasRuleApplied || controlRequestPending || manualControlRequested
             || (isAuthorized && live.fans.contains(where: \.isManual)) else { return true }
-        guard isAuthorized else {
-            errorMessage = L10n.text("The fans could not be returned to macOS. Try again.")
-            return false
-        }
-        isReleasingFans = true
         pendingUserAction = nil
-        let helper = self.helper
-        let success = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: helper.resetAllSync(timeout: 8))
-            }
-        }
-        isReleasingFans = success && isFinal
-        guard success else {
-            errorMessage = L10n.text("The fans could not be returned to macOS. Try again.")
-            return false
-        }
+        // Normally a fraction of a second. The limit covers the handover that an
+        // interrupted speed change can leave behind on Apple Silicon.
+        guard isAuthorized, helper.resetAllSync(timeout: 8) else { return false }
         wasRuleApplied = false
         needsControlReset = false
         manualControlRequested = false
@@ -394,7 +379,7 @@ class FanViewModel: ObservableObject {
     }
 
     func setFanMode(fanId: Int, mode: Int, speed: Int? = nil) {
-        guard isAuthorized, !isReleasingFans else { return }
+        guard isAuthorized else { return }
         if mode == 1 { manualControlRequested = true }
         userControlPending += 1
         readingGeneration += 1
@@ -410,7 +395,6 @@ class FanViewModel: ObservableObject {
     /// Finish releasing profile ownership before applying an explicit command. If a
     /// reset fails, the next poll retries it and retains the latest user action.
     private func performUserAction(_ action: @escaping () -> Void) {
-        guard !isReleasingFans else { return }
         pendingUserAction = action
         hasCheckedForAbandonedControl = true
         helper.cancelPending()
@@ -492,7 +476,7 @@ class FanViewModel: ObservableObject {
     }
 
     private func releaseRuleControl() {
-        guard wasRuleApplied, !controlRequestPending, !isReleasingFans else { return }
+        guard wasRuleApplied, !controlRequestPending else { return }
         controlRequestPending = true
         helper.reset { [weak self] success in
             DispatchQueue.main.async {
@@ -544,7 +528,7 @@ class FanViewModel: ObservableObject {
     }
 
     func evaluateRules() {
-        guard isAuthorized, !isReleasingFans else { return }
+        guard isAuthorized else { return }
         if needsControlReset { releaseRuleControl(); return }
         guard isRulesEngineEnabled else {
             if activeRuleID != nil { activeRuleID = nil }

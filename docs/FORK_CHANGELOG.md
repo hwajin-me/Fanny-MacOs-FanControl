@@ -11,6 +11,9 @@ request, not as a replacement for the main README.
 - Fix: authorizing the helper failed with "Operation not permitted" in the notarized app, because macOS does not allow changes inside an installed app. The helper is now installed in `/Library/PrivilegedHelperTools`, and updates keep its authorization.
 - Profiles, curves, response and menu bar settings can be synchronized between Macs through iCloud Drive (off by default).
 - New layered app icon that follows the light, dark, tinted and clear icon styles of macOS.
+- Safety: fans go back to macOS when the sensor that drives them disappears or when a speed could not be set completely. Quitting asks first if the fans cannot be released.
+- Curve points and rules: a cancelled drag no longer blocks the editor, and drop targets are highlighted.
+- Accessibility: Reduce Transparency, Increase Contrast, Reduce Motion, keyboard, and VoiceOver support. Completed translations.
 
 ## 2.1.0
 

@@ -7,12 +7,16 @@ struct ProfileList: View {
     @ObservedObject var viewModel: FanViewModel
     @State private var isConfirmingDeletion = false
     @State private var profileToDelete: FanProfile?
+    @State private var dropTargetID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Profiles")
                     .font(.headline)
+                    .fixedSize()
                 Spacer()
                 Picker("Active profile", selection: $viewModel.pinnedProfileID) {
                     Text("Automatic").tag(UUID?.none)
@@ -20,7 +24,7 @@ struct ProfileList: View {
                     ForEach(viewModel.profiles.filter { $0.isEnabled || $0.isDefault }) { Text($0.displayName).tag(Optional($0.id)) }
                 }
                 .lineLimit(1)
-                .frame(maxWidth: 280)
+                .frame(maxWidth: 240)
                 .disabled(!viewModel.isRulesEngineEnabled)
                 .help("Automatic chooses by conditions. Choose a profile to keep it active.")
                 addMenu
@@ -39,7 +43,7 @@ struct ProfileList: View {
             presenting: profileToDelete
         ) { profile in
             Button("Delete", role: .destructive) {
-                withAnimation { viewModel.removeProfile(id: profile.id) }
+                withAnimation(reduceMotion ? nil : .default) { viewModel.removeProfile(id: profile.id) }
             }
         } message: { _ in
             Text("Its rules are deleted as well. This cannot be undone.")
@@ -80,16 +84,17 @@ struct ProfileList: View {
     }
 
     private func add(_ profile: FanProfile) {
-        withAnimation { viewModel.addProfile(profile) }
+        withAnimation(reduceMotion ? nil : .default) { viewModel.addProfile(profile) }
     }
 
     private func row(_ profile: FanProfile, index: Int) -> some View {
         let isEdited = profile.id == viewModel.editedProfileID
         let isActive = viewModel.isProfileControlRunning && profile.id == viewModel.activeProfileID
+        let isDropTarget = dropTargetID == profile.id
         return HStack(spacing: 12) {
             Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-                .frame(width: 18, height: 28)
+                .foregroundStyle(contrast == .increased ? .secondary : .tertiary)
+                .frame(width: 20, height: 28)
                 .contentShape(Rectangle())
                 .draggable(profile.id.uuidString) {
                     Text(verbatim: profile.displayName)
@@ -112,7 +117,7 @@ struct ProfileList: View {
             .disabled(profile.isDefault)
 
             Button {
-                withAnimation(.snappy(duration: 0.2)) { viewModel.editedProfileID = profile.id }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { viewModel.editedProfileID = profile.id }
             } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -140,7 +145,7 @@ struct ProfileList: View {
             .accessibilityAddTraits(isEdited ? .isSelected : [])
 
             if !profile.isDefault {
-                HStack(spacing: 2) {
+                HStack(spacing: 4) {
                     Button { move(profile, -1) } label: { Image(systemName: "arrow.up") }
                         .disabled(index == 0)
                         .help("Move Up")
@@ -167,9 +172,23 @@ struct ProfileList: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isEdited ? Color.accentColor.opacity(0.14) : .clear)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    isDropTarget ? Color.accentColor : (isEdited && contrast == .increased ? Color.accentColor.opacity(0.6) : .clear),
+                    lineWidth: isDropTarget ? 1.5 : 1
+                )
+        )
         .dropDestination(for: String.self) { items, _ in
+            dropTargetID = nil
             guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
             return move(id, onto: index)
+        } isTargeted: { targeted in
+            if targeted {
+                dropTargetID = profile.id
+            } else if dropTargetID == profile.id {
+                dropTargetID = nil
+            }
         }
         // Tells the otherwise identical switches and buttons of the rows apart.
         .accessibilityElement(children: .contain)
@@ -177,7 +196,7 @@ struct ProfileList: View {
     }
 
     private func move(_ profile: FanProfile, _ offset: Int) {
-        withAnimation { viewModel.moveProfile(id: profile.id, by: offset) }
+        withAnimation(reduceMotion ? nil : .default) { viewModel.moveProfile(id: profile.id, by: offset) }
     }
 
     /// Places a dragged profile at the position of the row it was dropped on.
@@ -186,16 +205,20 @@ struct ProfileList: View {
         guard let source = viewModel.profiles.firstIndex(where: { $0.id == id && !$0.isDefault }) else { return false }
         // Dropping on the default profile means the last position above it.
         let target = min(index, viewModel.profiles.count - 2)
-        withAnimation {
-            for _ in 0..<abs(target - source) {
-                viewModel.moveProfile(id: id, by: target > source ? 1 : -1)
-            }
+        guard target >= 0, target != source else { return false }
+        withAnimation(reduceMotion ? nil : .default) {
+            var reordered = viewModel.profiles
+            reordered.insert(reordered.remove(at: source), at: target)
+            viewModel.profiles = reordered
+            viewModel.updateActiveProfile()
         }
         return true
     }
 }
 
 struct ActiveBadge: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         Text("Active")
             .font(.caption)
@@ -204,6 +227,7 @@ struct ActiveBadge: View {
             .padding(.vertical, 1)
             // Accent-coloured text of this size would have too little contrast on the tint.
             .background(Color.accentColor.opacity(0.22), in: Capsule())
+            .overlay(Capsule().strokeBorder(contrast == .increased ? Color.accentColor.opacity(0.65) : .clear, lineWidth: 1))
             .foregroundStyle(.primary)
             .fixedSize()
     }
@@ -286,6 +310,7 @@ struct ProfileEditor: View {
                 HStack(spacing: 12) {
                     Text("Fan speed")
                     SteppedSlider(title: "Fan speed", value: $profile.fixedSpeedPercent, range: 5...100, step: 5)
+                        .accessibilityValue(Text(verbatim: "\(Int(profile.fixedSpeedPercent))%"))
                     Text(verbatim: "\(Int(profile.fixedSpeedPercent))%")
                         .fontWeight(.medium)
                         .monospacedDigit()
@@ -334,6 +359,7 @@ struct ProfileEditor: View {
     private func row<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         HStack {
             Text(title)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             content().labelsHidden().fixedSize()
         }

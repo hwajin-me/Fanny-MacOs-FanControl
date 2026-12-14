@@ -4,11 +4,12 @@ import Charts
 struct TempHistoryChartView: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.history == rhs.history }
 
-    /// Read in `body`, so that the chart follows a change between light and dark although
+    /// Read in `body`, so that the chart follows appearance changes although
     /// its history, the only value compared above, is still the same.
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    private let summaryLabelWidth: CGFloat = 52
+    private let summaryLabelWidth: CGFloat = 74
 
     enum ChartSeries: Hashable {
         case sensor(TriggerRule.SensorType)
@@ -161,6 +162,7 @@ struct TempHistoryChartView: View, Equatable {
 
     var body: some View {
         let _ = colorScheme
+        let highContrast = contrast == .increased
         // The graph is a rolling window ending at the present moment, rather
         // than a calendar-day view beginning at midnight.
         let now = Date()
@@ -194,6 +196,7 @@ struct TempHistoryChartView: View, Equatable {
             HStack {
                 Text("Temperature & fan target history")
                     .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer()
 
@@ -255,6 +258,8 @@ struct TempHistoryChartView: View, Equatable {
                     Text("Range")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .frame(width: summaryLabelWidth, alignment: .leading)
                     periodRangeColumn(for: .sensor(.cpu), points: pointsBySeries[.sensor(.cpu)])
                     periodRangeColumn(for: .sensor(.gpu), points: pointsBySeries[.sensor(.gpu)])
@@ -269,14 +274,15 @@ struct TempHistoryChartView: View, Equatable {
                 Text("Shared scale: temperature in °C; blue fan target in % (limited to 100%).")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Chart {
                     ForEach(selectedSensors, id: \.self) { sensor in
                         ForEach(pointsBySeries[.sensor(sensor)] ?? []) { point in
                             LineMark(
-                                x: .value("Time", point.time),
-                                y: .value("Temperature", point.value),
-                                series: .value("Sensor", sensor.rawValue)
+                                x: .value(L10n.text("Time"), point.time),
+                                y: .value(L10n.text("Temperature"), point.value),
+                                series: .value(L10n.text("Sensor"), sensor.displayName)
                             )
                             .foregroundStyle(sensor.color)
                             .interpolationMethod(.monotone)
@@ -286,9 +292,9 @@ struct TempHistoryChartView: View, Equatable {
                     if showFanTargetHistory {
                         ForEach(pointsBySeries[.fanTarget] ?? []) { point in
                             LineMark(
-                                x: .value("Time", point.time),
-                                y: .value("Fan target", point.value),
-                                series: .value("Series", "Fan target")
+                                x: .value(L10n.text("Time"), point.time),
+                                y: .value(L10n.text("Fan target"), point.value),
+                                series: .value(L10n.text("Series"), L10n.text("Fan target"))
                             )
                             .foregroundStyle(Color.blue)
                             .lineStyle(StrokeStyle(lineWidth: 2.2))
@@ -297,17 +303,19 @@ struct TempHistoryChartView: View, Equatable {
                     }
 
                     if let hoveredTime {
-                        RuleMark(x: .value("Hover Time", hoveredTime))
-                            .foregroundStyle(Color.primary.opacity(0.25))
+                        RuleMark(x: .value(L10n.text("Time"), hoveredTime))
+                            .foregroundStyle(Color.primary.opacity(highContrast ? 0.45 : 0.25))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
+                            .accessibilityHidden(true)
 
                         ForEach(hoverPoints) { point in
                             PointMark(
-                                x: .value("Hover Time", point.time),
-                                y: .value("Hover Value", point.value)
+                                x: .value(L10n.text("Time"), point.time),
+                                y: .value(seriesName(point.series), point.value)
                             )
                             .foregroundStyle(seriesColor(point.series))
                             .symbolSize(80)
+                            .accessibilityHidden(true)
                         }
                     }
                 }
@@ -316,9 +324,9 @@ struct TempHistoryChartView: View, Equatable {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.8))
-                            .foregroundStyle(Color.primary.opacity(0.14))
+                            .foregroundStyle(Color.primary.opacity(highContrast ? 0.28 : 0.14))
                         AxisTick(stroke: StrokeStyle(lineWidth: 0.8))
-                            .foregroundStyle(Color.primary.opacity(0.18))
+                            .foregroundStyle(Color.primary.opacity(highContrast ? 0.35 : 0.18))
                         AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
                             .foregroundStyle(Color.secondary)
                             .font(.system(size: 10))
@@ -330,28 +338,35 @@ struct TempHistoryChartView: View, Equatable {
                             let roundedTemperature = Int(temperature.rounded())
                             let isMajor = roundedTemperature.isMultiple(of: 10)
                             AxisGridLine(stroke: StrokeStyle(lineWidth: isMajor ? 0.9 : 0.4))
-                                .foregroundStyle(Color.primary.opacity(isMajor ? 0.18 : 0.08))
+                                .foregroundStyle(Color.primary.opacity(isMajor ? (highContrast ? 0.32 : 0.18) : (highContrast ? 0.16 : 0.08)))
                             if isMajor {
                                 AxisTick(stroke: StrokeStyle(lineWidth: 0.9))
-                                    .foregroundStyle(Color.primary.opacity(0.22))
-                            AxisValueLabel {
-                                Text(String(format: "%.0f", temperature))
+                                    .foregroundStyle(Color.primary.opacity(highContrast ? 0.38 : 0.22))
+                                AxisValueLabel {
+                                    Text(verbatim: String(format: "%.0f", temperature))
                                         .foregroundColor(.secondary)
                                         .font(.system(size: 10))
+                                        .padding(.leading, 3)
                                 }
                             }
                         }
                     }
                 }
                 .chartOverlay { proxy in
-                    GeometryReader { _ in
+                    GeometryReader { geometry in
+                        let plotFrame: CGRect = {
+                            if #available(macOS 14.0, *), let anchor = proxy.plotFrame {
+                                return geometry[anchor]
+                            }
+                            return geometry[proxy.plotAreaFrame]
+                        }()
                         Rectangle()
                             .fill(Color.clear)
                             .contentShape(Rectangle())
                             .gesture(
                                 DragGesture(minimumDistance: 0)
                                     .onChanged { value in
-                                        updateHoveredTime(at: value.location.x, using: proxy, from: allPoints)
+                                        updateHoveredTime(at: value.location.x, in: plotFrame, using: proxy, from: allPoints)
                                     }
                                     .onEnded { _ in
                                         hoveredTime = nil
@@ -360,7 +375,7 @@ struct TempHistoryChartView: View, Equatable {
                             .onContinuousHover { phase in
                                 switch phase {
                                 case .active(let location):
-                                    updateHoveredTime(at: location.x, using: proxy, from: allPoints)
+                                    updateHoveredTime(at: location.x, in: plotFrame, using: proxy, from: allPoints)
                                 case .ended:
                                     hoveredTime = nil
                                 }
@@ -415,6 +430,7 @@ struct TempHistoryChartView: View, Equatable {
             Image(systemName: icon)
                 .font(.system(size: 18))
                 .foregroundColor(.secondary)
+                .accessibilityHidden(true)
             Text(L10n.text(message))
                 .font(.system(size: 12))
                 .foregroundColor(.secondary)
@@ -475,12 +491,21 @@ struct TempHistoryChartView: View, Equatable {
 
     private func updateHoveredTime(
         at xPosition: CGFloat,
+        in plotFrame: CGRect,
         using proxy: ChartProxy,
         from points: [ChartPoint]
     ) {
-        guard let date: Date = proxy.value(atX: xPosition) else { return }
-        hoveredTime = points.min {
+        let plotX = xPosition - plotFrame.origin.x
+        guard plotX >= 0, plotX <= plotFrame.width,
+              let date: Date = proxy.value(atX: plotX) else {
+            if hoveredTime != nil { hoveredTime = nil }
+            return
+        }
+        let nearest = points.min {
             abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date))
         }?.time
+        if nearest != hoveredTime {
+            hoveredTime = nearest
+        }
     }
 }

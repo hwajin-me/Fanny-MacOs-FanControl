@@ -54,15 +54,43 @@ extension FanProfile {
 
 private struct GlassSurface<S: Shape>: ViewModifier {
     let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if reduceTransparency {
+            content
+                .background(Color(nsColor: .windowBackgroundColor), in: shape)
+                .overlay(shape.stroke(Color.primary.opacity(contrast == .increased ? 0.45 : 0.16), lineWidth: 1))
+        } else if #available(macOS 26.0, *) {
             content.glassEffect(.regular, in: shape)
         } else {
             content
                 .background(.regularMaterial, in: shape)
-                .overlay(shape.stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                .overlay(shape.stroke(Color.primary.opacity(contrast == .increased ? 0.35 : 0.08), lineWidth: 1))
         }
+    }
+}
+
+private struct CardSurface: ViewModifier {
+    let padding: CGFloat
+    let highlight: Color?
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The same tint as a grouped form, so that cards match the settings pages.
+            .background(Color.primary.opacity(contrast == .increased ? 0.08 : 0.045), in: shape)
+            .overlay {
+                if let highlight {
+                    shape.strokeBorder(highlight, lineWidth: 1.5)
+                } else if contrast == .increased {
+                    shape.strokeBorder(Color.primary.opacity(0.3), lineWidth: 1)
+                }
+            }
     }
 }
 
@@ -95,15 +123,7 @@ extension View {
 
     /// Flat content card.
     func card(padding: CGFloat = 16, highlight: Color? = nil) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return self
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // The same tint as a grouped form, so that cards match the settings pages.
-            .background(Color.primary.opacity(0.045), in: shape)
-            .overlay {
-                if let highlight { shape.strokeBorder(highlight, lineWidth: 1.5) }
-            }
+        modifier(CardSurface(padding: padding, highlight: highlight))
     }
 }
 

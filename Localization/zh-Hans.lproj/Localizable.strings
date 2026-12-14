@@ -1,6 +1,5 @@
 /* Simplified Chinese */
 "%@ — %d RPM (%@)" = "%@ — %d 转/分（%@）";
-"Applications" = "应用程序";
 "Authorization Required" = "需要授权";
 "Authorization rejected or failed." = "授权被拒绝或失败。";
 "Auto" = "自动";
@@ -168,7 +167,7 @@
 "Rule actions" = "规则操作";
 "Rules and curves" = "规则与曲线";
 "Rules are checked from top to bottom. Requests of 90% or more always win, so that a higher rule cannot block protection from overheating." = "规则从顶部到底部依次检查。达到 90% 或以上的请求始终优先，以免上方的规则妨碍过热保护。";
-"Run in accessory mode" = "以辅助功能模式运行";
+"Run in accessory mode" = "以附件模式运行";
 "Sensor" = "传感器";
 "Settings" = "设置";
 "Shows or hides the rule editor" = "显示或隐藏规则编辑器";
@@ -221,3 +220,10 @@
 "Checking for updates…" = "正在检查更新…";
 "Downloading…" = "正在下载…";
 "Installing…" = "正在安装…";
+"Collapsed" = "已折叠";
+"Expanded" = "已展开";
+"No controllable fans found." = "未找到可控制的风扇。";
+"Series" = "系列";
+"Temperature" = "温度";
+"Time" = "时间";
+"Unavailable" = "不可用";

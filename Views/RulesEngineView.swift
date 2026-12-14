@@ -5,6 +5,8 @@ struct RulesEngineView: View {
     @ObservedObject var viewModel: FanViewModel
     @State private var expandedRules: Set<UUID> = []
     @State private var showsResponse = false
+    @State private var dropTargetRuleID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -48,6 +50,7 @@ struct RulesEngineView: View {
                 Text("The first enabled profile whose conditions are met controls the fans.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -64,24 +67,38 @@ struct RulesEngineView: View {
             isActive: viewModel.isProfileControlRunning
                 && viewModel.activeProfileID == viewModel.editedProfileID
                 && viewModel.activeRuleID == rule.id,
+            isDropTarget: dropTargetRuleID == rule.id,
             currentTemp: viewModel.getTempFor(sensor: rule.sensor),
             isExpanded: Binding(
                 get: { expandedRules.contains(rule.id) },
                 set: { expanded in
-                    withAnimation(.snappy(duration: 0.25)) {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
                         if expanded { expandedRules.insert(rule.id) } else { expandedRules.remove(rule.id) }
                     }
                 }
             ),
-            onMove: { offset in withAnimation { viewModel.moveRule(id: rule.id, by: offset) } },
-            onDuplicate: { withAnimation { viewModel.duplicateRule(id: rule.id) } },
-            onDelete: { withAnimation { viewModel.removeRule(id: rule.id) } }
+            onMove: { offset in withAnimation(reduceMotion ? nil : .default) { viewModel.moveRule(id: rule.id, by: offset) } },
+            onDuplicate: { withAnimation(reduceMotion ? nil : .default) { viewModel.duplicateRule(id: rule.id) } },
+            onDelete: {
+                withAnimation(reduceMotion ? nil : .default) {
+                    expandedRules.remove(rule.id)
+                    viewModel.removeRule(id: rule.id)
+                }
+            }
         )
         .dropDestination(for: String.self) { items, _ in
+            dropTargetRuleID = nil
             guard let id = items.first.flatMap(UUID.init(uuidString:)),
+                  id != rule.id,
                   viewModel.rules.contains(where: { $0.id == id }) else { return false }
-            withAnimation { viewModel.moveRule(id: id, onto: rule.id) }
+            withAnimation(reduceMotion ? nil : .default) { viewModel.moveRule(id: id, onto: rule.id) }
             return true
+        } isTargeted: { targeted in
+            if targeted {
+                dropTargetRuleID = rule.id
+            } else if dropTargetRuleID == rule.id {
+                dropTargetRuleID = nil
+            }
         }
     }
 
@@ -106,7 +123,7 @@ struct RulesEngineView: View {
     }
 
     private func add(_ rule: TriggerRule) {
-        withAnimation {
+        withAnimation(reduceMotion ? nil : .default) {
             viewModel.addRule(rule)
             expandedRules.insert(rule.id)
         }
@@ -120,11 +137,13 @@ struct RuleCard: View {
     let index: Int
     let count: Int
     let isActive: Bool
+    var isDropTarget: Bool = false
     let currentTemp: Double?
     @Binding var isExpanded: Bool
     let onMove: (Int) -> Void
     let onDuplicate: () -> Void
     let onDelete: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -151,14 +170,14 @@ struct RuleCard: View {
                 }
             }
         }
-        .card(padding: 12, highlight: isActive ? .accentColor.opacity(0.7) : nil)
+        .card(padding: 12, highlight: isDropTarget ? .accentColor : (isActive ? .accentColor.opacity(0.7) : nil))
     }
 
     private var summaryRow: some View {
         HStack(spacing: 12) {
             Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-                .frame(width: 18, height: 28)
+                .foregroundStyle(contrast == .increased ? .secondary : .tertiary)
+                .frame(width: 20, height: 28)
                 .contentShape(Rectangle())
                 .draggable(rule.id.uuidString) {
                     Label(summary, systemImage: rule.sensor.icon)
@@ -206,9 +225,10 @@ struct RuleCard: View {
             }
             .buttonStyle(.plain)
             .opacity(rule.isEnabled ? 1 : 0.55)
+            .accessibilityValue(L10n.text(isExpanded ? "Expanded" : "Collapsed"))
             .accessibilityHint(Text("Shows or hides the rule editor"))
 
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 Button { onMove(-1) } label: { Image(systemName: "arrow.up") }
                     .disabled(index == 0)
                     .help("Move Up")
@@ -233,7 +253,7 @@ struct RuleCard: View {
         }
         // Tells the otherwise identical switches and buttons of the rows apart.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(index + 1). \(rule.sensor.displayName)")
+        .accessibilityLabel(Text(verbatim: "\(index + 1). \(rule.sensor.displayName)"))
     }
 
     private var summary: String {
@@ -262,6 +282,7 @@ struct RuleCard: View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
             SteppedSlider(title: title, value: value, range: range, step: step)
+                .accessibilityValue(Text(verbatim: "\(Int(value.wrappedValue))\(unit)"))
             Text(verbatim: "\(Int(value.wrappedValue))\(unit)")
                 .fontWeight(.medium)
                 .monospacedDigit()
@@ -321,8 +342,11 @@ struct FanResponseSettingsView: View {
         _ unit: String
     ) -> some View {
         GridRow {
-            Text(title).foregroundStyle(.secondary)
+            Text(title)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             SteppedSlider(title: title, value: value, range: range, step: step)
+                .accessibilityValue(Text(verbatim: String(format: "%.1f %@", value.wrappedValue, unit)))
             Text(verbatim: String(format: "%.1f %@", value.wrappedValue, unit))
                 .fontWeight(.medium)
                 .monospacedDigit()

@@ -137,6 +137,7 @@ class FanViewModel: ObservableObject {
     
     private let helper = HelperClient()
     var isProfileControlRunning: Bool { isRulesEngineEnabled && isAuthorized }
+    private var isAuthorizing = false
     private var screensSleeping = false
     private var hasPublishedReading = false
     private var hasCheckedForAbandonedControl = false
@@ -203,6 +204,7 @@ class FanViewModel: ObservableObject {
     func checkAuthorization() { isAuthorized = HelperClient.isAuthorized }
 
     func authorize() {
+        guard !isAuthorizing else { return }
         guard let command = try? HelperClient.installCommand() else {
             self.errorMessage = L10n.text("Helper tool ‘smc-helper’ not found. Please verify project compilation.")
             return
@@ -217,11 +219,13 @@ class FanViewModel: ObservableObject {
             return
         }
         
+        isAuthorizing = true
         DispatchQueue.global(qos: .userInitiated).async {
             var error: NSDictionary? = nil
             appleScript.executeAndReturnError(&error)
             
             DispatchQueue.main.async {
+                self.isAuthorizing = false
                 if let err = error {
                     let desc = err[NSAppleScript.errorMessage] as? String ?? L10n.text("Authorization rejected or failed.")
                     self.errorMessage = desc
@@ -503,7 +507,10 @@ class FanViewModel: ObservableObject {
         }
         // The sensor that last asked for a speed is gone. That is no sign of cooling,
         // so macOS takes over at once instead of after a slow ramp down.
-        if wasRuleApplied, let drivingSensor, live.temperatures[drivingSensor] == nil {
+        // A constant speed depends on the temperature of the chip for its protection.
+        let lostSensor = drivingSensor.map { live.temperatures[$0] == nil }
+            ?? (activeProfile?.mode == .fixed && live.temperatures.hottest == nil)
+        if wasRuleApplied, lostSensor {
             releaseRuleControl()
             return
         }
@@ -532,7 +539,10 @@ class FanViewModel: ObservableObject {
             drivingSensor = activeProfile?.rules.first { $0.id == decision.ruleID }?.sensor
         }
 
-        let desiredPercent = decision?.percent ?? 0.0
+        var desiredPercent = decision?.percent ?? 0.0
+        // Also while the fans slow down after the last rule has cleared.
+        if wasRuleApplied, let hottest = live.temperatures.hottest,
+           hottest >= RuleEvaluator.fixedSpeedProtectionTemperature { desiredPercent = 100 }
         if desiredPercent == 0, !wasRuleApplied {
             // macOS is in control. Starting the rate limiter from 0% at the first request
             // would slow down fans that macOS has already sped up.

@@ -214,3 +214,10 @@
 "iCloud Drive is turned off on this Mac." = "此 Mac 已关闭 iCloud 云盘。";
 "The settings in iCloud Drive could not be read." = "无法读取 iCloud 云盘中的设置。";
 "Another Mac uses a newer version. Update Fan Control on this Mac." = "另一台 Mac 使用了更新的版本。请在此 Mac 上更新“风扇控制”。";
+"Quiet" = "安静";
+"Balanced" = "均衡";
+"Performance" = "性能";
+"Maximum cooling" = "最大散热";
+"Checking for updates…" = "正在检查更新…";
+"Downloading…" = "正在下载…";
+"Installing…" = "正在安装…";

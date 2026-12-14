@@ -31,6 +31,10 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
     private var lastLocal: SettingsSnapshot?
     private var isSyncing = false
     private var needsAnotherPass = false
+    /// Raised when synchronization is switched, so that answers to older requests are ignored.
+    private var session = 0
+    /// What iCloud had when the user was asked to choose.
+    private var offered: SettingsSnapshot?
 
     private static let drive = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
@@ -46,14 +50,16 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
     func enable() {
         guard !isEnabled else { return }
         status = .syncing
+        session += 1
         prepare()
-        read { [weak self] result in
-            guard let self else { return }
+        read { [weak self, session] result in
+            guard let self, session == self.session else { return }
             switch result {
             case .failure(let error): self.status = .failed(error.localizedDescription)
             case .success(let remote):
                 if let remote, remote.snapshot != SettingsSnapshot(defaults: self.defaults) {
                     self.status = .idle
+                    self.offered = remote.snapshot
                     self.needsChoice = true
                 } else {
                     self.finishEnabling(with: .thisMac)
@@ -69,8 +75,10 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
         case .cloud: storeBase(SettingsSnapshot(defaults: defaults))
         case .thisMac:
             defaults.removeObject(forKey: Key.base)
+            if let offered { storeBase(offered) }
             defaults.set(Date(), forKey: Key.localChange)
         }
+        offered = nil
         isEnabled = true
         defaults.set(true, forKey: Key.enabled)
         activate()
@@ -78,6 +86,10 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
 
     /// Leaves the file for the other Macs.
     func disable() {
+        session += 1
+        isSyncing = false
+        needsAnotherPass = false
+        needsChoice = false
         isEnabled = false
         defaults.set(false, forKey: Key.enabled)
         NSFileCoordinator.removeFilePresenter(self)
@@ -127,9 +139,8 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
         guard !isSyncing else { needsAnotherPass = true; return }
         isSyncing = true
         if case .synced = status {} else { status = .syncing }
-        read { [weak self] result in
-            guard let self else { return }
-            guard self.isEnabled else { self.finish(.idle); return }
+        read { [weak self, session] result in
+            guard let self, session == self.session else { return }
             switch result {
             case .failure(let error): self.finish(.failed(error.localizedDescription))
             case .success(let remote): self.resolve(remote)
@@ -156,8 +167,8 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
             storeBase(remote.snapshot)
             finish(.synced(Date()))
         case .upload:
-            write(local, modified: localChange ?? Date()) { [weak self] error in
-                guard let self else { return }
+            write(local, modified: localChange ?? Date()) { [weak self, session] error in
+                guard let self, session == self.session else { return }
                 if let error {
                     self.finish(.failed(error.localizedDescription))
                 } else {
@@ -170,7 +181,7 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
 
     private func finish(_ result: Status) {
         isSyncing = false
-        status = isEnabled ? result : .idle
+        status = result
         if needsAnotherPass {
             needsAnotherPass = false
             sync()
@@ -241,8 +252,10 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
 
     let presentedItemOperationQueue = OperationQueue.main
     var presentedItemURL: URL? { Self.folder }
-    func presentedItemDidChange() { sync() }
-    func presentedSubitemDidChange(at url: URL) { sync() }
+    func presentedSubitemDidChange(at url: URL) {
+        // Not for the temporary files of an atomic write or for `.DS_Store`.
+        if url.lastPathComponent.contains("Settings.json") { sync() }
+    }
 }
 
 private enum CloudSyncFailure: LocalizedError {

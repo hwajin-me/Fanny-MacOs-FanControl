@@ -214,3 +214,10 @@
 "iCloud Drive is turned off on this Mac." = "이 Mac에서 iCloud Drive가 꺼져 있습니다.";
 "The settings in iCloud Drive could not be read." = "iCloud Drive의 설정을 읽을 수 없습니다.";
 "Another Mac uses a newer version. Update Fan Control on this Mac." = "다른 Mac에서 더 최신 버전을 사용합니다. 이 Mac의 Fan Control을 업데이트하세요.";
+"Quiet" = "저소음";
+"Balanced" = "균형";
+"Performance" = "성능";
+"Maximum cooling" = "최대 냉각";
+"Checking for updates…" = "업데이트 확인 중…";
+"Downloading…" = "다운로드 중…";
+"Installing…" = "설치 중…";

@@ -6,11 +6,7 @@ import Foundation
 final class HelperClient {
     /// The helper inside the app. macOS protects installed apps from changes, even by
     /// root, so it cannot get its privileges there and is copied to `path`.
-    static var bundledPath: String {
-        let bundled = Bundle.main.bundlePath + "/Contents/MacOS/smc-helper"
-        return FileManager.default.fileExists(atPath: bundled)
-            ? bundled : FileManager.default.currentDirectoryPath + "/smc-helper"
-    }
+    static var bundledPath: String { Bundle.main.bundlePath + "/Contents/MacOS/smc-helper" }
 
     /// Raise the number at the end when `Helper` or `Core/SMC.swift` changes how fans are
     /// controlled. The app then asks for authorization again; other updates keep it.
@@ -27,12 +23,14 @@ final class HelperClient {
         return [
             "set -e; umask 077",
             "/bin/mkdir -p -m 755 \(directory)",
-            "new=$(/usr/bin/mktemp \(directory)/\(name).XXXXXX)",
+            "new=$(/usr/bin/mktemp \(directory)/\(name).new.XXXXXX)",
             "trap '/bin/rm -f \"$new\"' EXIT",
             "/bin/cat \(quoted) > \"$new\"",
             "test \"$(/usr/bin/shasum -a 256 < \"$new\" | /usr/bin/cut -c1-64)\" = \(digest)",
             "/usr/sbin/chown root:wheel \"$new\"",
             "/bin/chmod 4755 \"$new\"",
+            // Includes helpers of other versions, which must not keep their privileges.
+            "/bin/rm -f \(directory)/\(name).[0-9]*",
             "/bin/mv -f \"$new\" \(path)"
         ].joined(separator: "; ")
     }

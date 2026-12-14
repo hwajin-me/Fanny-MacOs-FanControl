@@ -5,9 +5,11 @@ import Foundation
 struct SettingsSnapshot: Equatable {
     static let version = 1
     static let jsonKeys: Set<String> = ["fanProfiles"]
-    static let numberKeys: Set<String> = [
-        "maximumCommandRiseRatePercentPerSecond", "maximumCommandFallRatePercentPerSecond",
-        "coolingTemperatureHysteresis", "minimumCommandChangePercent", "coolingConfirmationSeconds"
+    /// The ranges that the settings page offers. Values outside of them could keep the fans
+    /// from following the temperature.
+    static let numberRanges: [String: ClosedRange<Double>] = [
+        "maximumCommandRiseRatePercentPerSecond": 0.5...10, "maximumCommandFallRatePercentPerSecond": 0.5...10,
+        "coolingTemperatureHysteresis": 0...5, "minimumCommandChangePercent": 1...5, "coolingConfirmationSeconds": 0...15
     ]
     static let textKeys: Set<String> = [
         "menuBarIcon", "fanStyle", "menuBarColor", "menuBarCustomColor", "menuBarSpeedFormat", "menuBarFanSource"
@@ -16,7 +18,7 @@ struct SettingsSnapshot: Equatable {
         "menuBarAnimates", "menuBarAnimatesOnBattery", "menuBarShowsFanSpeed",
         "menuBarShowsCPUTemp", "menuBarShowsGPUTemp", "menuBarShowsBatteryTemp"
     ]
-    static let keys = jsonKeys.union(numberKeys).union(textKeys).union(flagKeys)
+    static let keys = jsonKeys.union(numberRanges.keys).union(textKeys).union(flagKeys)
 
     enum Failure: Error { case unreadable, newerVersion }
 
@@ -34,6 +36,8 @@ struct SettingsSnapshot: Equatable {
             guard let value = defaults.object(forKey: key) else { continue }
             if Self.jsonKeys.contains(key) {
                 settings[key] = (value as? Data).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            } else if let range = Self.numberRanges[key] {
+                settings[key] = (value as? Double).map { Self.clamp($0, to: range) }
             } else {
                 settings[key] = value
             }
@@ -50,10 +54,14 @@ struct SettingsSnapshot: Equatable {
         guard version <= Self.version else { throw Failure.newerVersion }
         var snapshot = Self(settings: [:])
         for (key, value) in values where keys.contains(key) {
+            if let range = numberRanges[key] {
+                guard let number = value as? Double else { throw Failure.unreadable }
+                snapshot.settings[key] = clamp(number, to: range)
+                continue
+            }
             let isValid: Bool
             switch key {
-            case _ where jsonKeys.contains(key): isValid = !((value as? [[String: Any]]) ?? []).isEmpty
-            case _ where numberKeys.contains(key): isValid = (value as? Double).map { (0...100).contains($0) } ?? false
+            case _ where jsonKeys.contains(key): isValid = containsDefaultProfile(value)
             case _ where flagKeys.contains(key): isValid = value is Bool
             default: isValid = value is String
             }
@@ -64,6 +72,18 @@ struct SettingsSnapshot: Equatable {
     }
 
     private init(settings: [String: Any]) { self.settings = settings }
+
+    static func clamp(_ value: Double, to range: ClosedRange<Double>) -> Double {
+        value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : range.lowerBound
+    }
+
+    /// Every stored list has the default profile. Without it the list is damaged, and loading
+    /// it would replace the profiles of this Mac with the standard ones.
+    private static func containsDefaultProfile(_ value: Any) -> Bool {
+        guard value is [Any], let data = try? JSONSerialization.data(withJSONObject: value),
+              let profiles = try? JSONDecoder().decode([Lossy<FanProfile>].self, from: data) else { return false }
+        return profiles.contains { $0.value?.isDefault == true }
+    }
 
     func encode(modified: Date) throws -> Data {
         try JSONSerialization.data(

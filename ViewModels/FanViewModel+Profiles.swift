@@ -134,6 +134,8 @@ extension FanViewModel {
             fallback.policy = policy
         }
         profiles = loaded + [fallback]
+        // Another Mac can have removed the profile that is being edited here.
+        if !profiles.contains(where: { $0.id == editedProfileID }) { editedProfileID = FanProfile.defaultID }
         if let pinned = pinnedProfileID, !profiles.contains(where: { $0.id == pinned && $0.isEnabled }) {
             pinnedProfileID = nil
         }
@@ -145,7 +147,9 @@ extension FanViewModel {
         defer { isLoadingProfiles = false }
         let defaults = UserDefaults.standard
         func load(_ key: String, default fallback: Double) -> Double {
-            defaults.object(forKey: key) == nil ? fallback : defaults.double(forKey: key)
+            guard defaults.object(forKey: key) != nil else { return fallback }
+            let value = defaults.double(forKey: key)
+            return SettingsSnapshot.numberRanges[key].map { SettingsSnapshot.clamp(value, to: $0) } ?? value
         }
         maximumCommandRiseRatePercentPerSecond = load("maximumCommandRiseRatePercentPerSecond", default: 6)
         maximumCommandFallRatePercentPerSecond = load("maximumCommandFallRatePercentPerSecond", default: 3)

@@ -213,3 +213,10 @@
 "iCloud Drive is turned off on this Mac." = "iCloud Drive ist auf diesem Mac deaktiviert.";
 "The settings in iCloud Drive could not be read." = "Die Einstellungen in iCloud Drive konnten nicht gelesen werden.";
 "Another Mac uses a newer version. Update Fan Control on this Mac." = "Ein anderer Mac verwendet eine neuere Version. Aktualisiere Fan Control auf diesem Mac.";
+"Quiet" = "Leise";
+"Balanced" = "Ausgewogen";
+"Performance" = "Leistung";
+"Maximum cooling" = "Maximale Kühlung";
+"Checking for updates…" = "Suche nach Updates …";
+"Downloading…" = "Wird geladen …";
+"Installing…" = "Wird installiert …";

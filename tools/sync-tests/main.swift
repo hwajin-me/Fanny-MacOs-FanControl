@@ -1,5 +1,5 @@
 // Run from repository root:
-// swiftc tools/sync-tests/main.swift Core/SettingsSnapshot.swift -o .build/sync-tests && .build/sync-tests
+// swiftc tools/sync-tests/main.swift Core/SettingsSnapshot.swift Models/TriggerRule.swift Models/FanProfile.swift Core/PowerConditions.swift -o .build/sync-tests && .build/sync-tests
 import Foundation
 
 var failures = 0
@@ -11,7 +11,7 @@ func store(_ name: String, speed: Double) -> UserDefaults {
     let suite = "fanny.sync-tests.\(name)"
     let defaults = UserDefaults(suiteName: suite)!
     defaults.removePersistentDomain(forName: suite)
-    defaults.set(Data(#"[{"name":"Quiet","rules":[{"target":40.5}]}]"#.utf8), forKey: "fanProfiles")
+    defaults.set(Data(#"[{"id":"\#(FanProfile.defaultID)","name":"Quiet","rules":[]}]"#.utf8), forKey: "fanProfiles")
     defaults.set(speed, forKey: "coolingConfirmationSeconds")
     defaults.set(true, forKey: "menuBarAnimates")
     defaults.set("dot", forKey: "menuBarIcon")
@@ -19,7 +19,7 @@ func store(_ name: String, speed: Double) -> UserDefaults {
 }
 
 let first = store("a", speed: 8), second = store("b", speed: 3)
-second.set(Data(#"[{"rules":[{"target":40.5}],"name":"Quiet"}]"#.utf8), forKey: "fanProfiles")
+second.set(Data(#"[{"rules":[],"name":"Quiet","id":"\#(FanProfile.defaultID)"}]"#.utf8), forKey: "fanProfiles")
 second.set(true, forKey: "isRulesEngineEnabled")
 second.set("fan", forKey: "menuBarColor")
 let a = SettingsSnapshot(defaults: first), b = SettingsSnapshot(defaults: second)
@@ -38,7 +38,9 @@ func refused(_ json: String) -> SettingsSnapshot.Failure? {
 check(refused("{") == .unreadable, "damaged document")
 check(refused(#"{"version":2,"modified":1,"settings":{}}"#) == .newerVersion, "newer version")
 check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[]}}"#) == .unreadable, "no profiles")
-check(refused(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5000}}"#) == .unreadable, "number out of range")
+check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[{}]}}"#) == .unreadable, "no default profile")
+let high = try SettingsSnapshot.decode(Data(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5000}}"#.utf8))
+check(high.snapshot.settings["coolingTemperatureHysteresis"] as? Double == 5, "number out of range is limited")
 check(refused(#"{"version":1,"modified":1,"settings":{"menuBarIcon":3}}"#) == .unreadable, "wrong type")
 check(refused(#"{"version":1,"modified":1,"settings":{"futureKey":3}}"#) == nil, "unknown keys are ignored")
 

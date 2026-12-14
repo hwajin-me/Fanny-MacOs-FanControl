@@ -6,6 +6,13 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.2.2
+
+- Reserve space for temperature and speed changes in the menu bar and settings preview.
+- Hold readings and animation steady while navigating menus and submenus. Apply the latest readings and display options when the last menu closes.
+- Reuse the width sample until preferences or fan limits change. Opening the menu alone no longer increases the sensor polling rate.
+- Add layout checks for sensor availability, digit changes, speed formats and nested menus.
+
 ## 2.2.1
 
 - Open the dashboard, profiles, and menu bar settings with Command-1, Command-2, and Command-3. The Fans menu and the status item share profile selection, manual speed presets, and automatic reset.

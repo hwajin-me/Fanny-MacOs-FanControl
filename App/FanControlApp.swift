@@ -48,7 +48,7 @@ struct FanControlApp: App {
         }
 
         MenuBarExtra {
-            MenuContent(viewModel: viewModel)
+            MenuContent(viewModel: viewModel, readings: viewModel.menuReadings)
         } label: {
             MenuBarLabel(controller: menuBar)
         }

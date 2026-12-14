@@ -30,8 +30,10 @@ struct MenuBarSettingsView: View {
         )
     }
 
+    @State private var widthCache = MenuBarOptions.WidthCache()
+
     var body: some View {
-        let content = options.content(for: viewModel.live)
+        let content = options.content(for: viewModel.live, cache: widthCache)
         Form {
             Section {
                 HStack(spacing: 12) {
@@ -131,9 +133,7 @@ struct MenuBarSettingsView: View {
         return HStack(spacing: 4) {
             AnimatedMenuBarIcon(content: content, style: fanStyle, animates: shouldAnimate)
             if let title = content.title {
-                Text(verbatim: title)
-                    .monospacedDigit()
-                    .lineLimit(1)
+                MenuBarReadingText(title: title, widthSample: content.widthSample)
                     .minimumScaleFactor(0.8)
             }
         }

@@ -19,7 +19,11 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.2.1](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.1)
+## What’s new in [2.2.2](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.2.2)
+
+The menu bar reserves space for changing RPM and temperature readings. While a menu is open, the displayed readings and icon stay in place so you can move the pointer between items. Sensor sampling and fan control continue in the background. Close the menu to see the latest readings.
+
+## Menus and shortcuts
 
 - Open the **Fans** menu while the app is active, or click the menu bar icon from another app. Both menus let you switch profiles, choose a manual speed, and return all fans to automatic control.
 - Click a temperature or fan reading in the menu bar dropdown to open the dashboard.
@@ -98,7 +102,9 @@ scripts/test.sh
 open "Fan Control.app"
 ```
 
-The tests cover rules and profiles, sync, updates, and sensor and fan status. The build produces a universal app and helper targeting macOS 13, plus a DMG or a fallback ZIP. It uses a Developer ID certificate when available and otherwise signs ad hoc. For a local Apple silicon build with ad hoc signing, run `ARCHS=arm64 SIGNING_IDENTITY=- ./build.sh`.
+The tests cover rules and profiles, sync, updates, sensor and fan status, and menu layout. After the checks, run `.build/tests/menu-tests --benchmark` to compare cold and cached label formatting with synthetic readings.
+
+The build produces a universal app and helper targeting macOS 13, plus a DMG or a fallback ZIP. It uses a Developer ID certificate when available and otherwise signs ad hoc. For a local Apple silicon build with ad hoc signing, run `ARCHS=arm64 SIGNING_IDENTITY=- ./build.sh`.
 
 | Directory | Contents |
 | --- | --- |

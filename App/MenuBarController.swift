@@ -53,11 +53,15 @@ enum MenuBarSpeedFormat: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     func string(for fan: FanJSON) -> String {
+        string(rpm: fan.currentSpeed, percent: fan.speedPercent)
+    }
+
+    func string(rpm: Int, percent: Double) -> String {
         switch self {
-        case .full: return L10n.format("%d RPM", fan.currentSpeed)
-        case .number: return "\(fan.currentSpeed)"
-        case .compact: return String(format: "%.1fk", Double(fan.currentSpeed) / 1000)
-        case .percent: return "\(Int(fan.speedPercent.rounded()))%"
+        case .full: return L10n.format("%d RPM", rpm)
+        case .number: return "\(rpm)"
+        case .compact: return String(format: "%.1fk", Double(rpm) / 1000)
+        case .percent: return "\(Int(percent.rounded()))%"
         }
     }
 }
@@ -132,17 +136,25 @@ struct MenuBarOptions: Equatable {
     /// Text shown next to the icon, or nil when nothing is selected.
     func title(
         fans: [FanJSON],
-        temperatures: [TriggerRule.SensorType: Double]
+        temperatures: [TriggerRule.SensorType: Double],
+        measuring: Bool = false
     ) -> String? {
         var parts: [String] = []
 
         if showsSpeed {
-            let speeds = selectedFans(from: fans).map(speedFormat.string(for:))
+            let speeds = selectedFans(from: fans).map { fan -> String in
+                guard measuring else { return speedFormat.string(for: fan) }
+                // Reserve the range of the hardware, including stopped fans.
+                let maximum = fanSource == .fastest ? fans.map(\.maxSpeed).max() : fan.maxSpeed
+                // Allow for overshoot near a digit boundary and a missing maximum.
+                let limit = max(maximum ?? fan.maxSpeed, 6000)
+                return speedFormat.string(rpm: limit + limit / 10, percent: 100)
+            }
             if !speeds.isEmpty { parts.append(speeds.joined(separator: " · ")) }
         }
 
         func appendTemperature(_ label: String, _ sensor: TriggerRule.SensorType) {
-            if let value = temperatures[sensor] {
+            if let value = measuring ? 100.0 : temperatures[sensor] {
                 parts.append(L10n.format("%@ %.0f°", L10n.text(label), value))
             } else {
                 parts.append(L10n.format("%@ --°", L10n.text(label)))
@@ -161,17 +173,37 @@ struct MenuBarOptions: Equatable {
     /// What the menu bar shows for a reading. The settings preview uses the same result.
     struct Content {
         let title: String?
+        let widthSample: String?
         let icon: MenuBarIcon
         let color: NSColor?
         /// Speed of the fastest fan, from 0 to 1.
         let level: Double
     }
 
-    func content(for reading: FanViewModel.Reading) -> Content {
+    /// Only preferences and hardware limits affect reserved width. Keep one
+    /// sample per consumer instead of formatting a second label on every poll.
+    final class WidthCache {
+        private var previous: MenuBarOptions?
+        private var limits: [Int] = []
+        private var sample: String?
+
+        func sample(for options: MenuBarOptions, fans: [FanJSON]) -> String? {
+            if previous != options || (options.showsSpeed &&
+                !limits.elementsEqual(fans, by: { $0 == $1.maxSpeed })) {
+                previous = options
+                limits = fans.map(\.maxSpeed)
+                sample = options.title(fans: fans, temperatures: [:], measuring: true)
+            }
+            return sample
+        }
+    }
+
+    func content(for reading: FanViewModel.Reading, cache: WidthCache = WidthCache()) -> Content {
         let title = title(fans: reading.fans, temperatures: reading.temperatures)
         let hottest = [reading.temperatures[.cpu], reading.temperatures[.gpu]].compactMap { $0 }.max()
         return Content(
             title: title,
+            widthSample: cache.sample(for: self, fans: reading.fans),
             // The item must always remain clickable, so an empty label falls back to the fan.
             icon: icon == .none && title == nil ? .fan : icon,
             color: resolvedColor(hottest: hottest),
@@ -370,9 +402,11 @@ enum MenuBarIconRenderer {
 final class MenuBarController: ObservableObject {
     @Published private(set) var image: NSImage?
     @Published private(set) var title: String?
+    @Published private(set) var widthSample: String?
 
     private unowned let viewModel: FanViewModel
     private var options = MenuBarOptions.load()
+    private let widthCache = MenuBarOptions.WidthCache()
     private var frames: [NSImage] = []
     private var frame = 0
     private var timer: Timer?
@@ -382,6 +416,16 @@ final class MenuBarController: ObservableObject {
     init(viewModel: FanViewModel) {
         self.viewModel = viewModel
 
+        viewModel.menuTrackingChanged
+            .sink { [weak self] tracking in
+                if tracking {
+                    self?.timer?.invalidate()
+                    self?.timer = nil
+                } else {
+                    self?.refresh()
+                }
+            }
+            .store(in: &subscriptions)
         viewModel.liveDidChange
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &subscriptions)
@@ -418,7 +462,10 @@ final class MenuBarController: ObservableObject {
     }
 
     private func refresh() {
-        let content = options.content(for: viewModel.live)
+        // Defer even preference changes until AppKit releases the menu anchor.
+        guard !viewModel.isMenuOpen else { return }
+        let content = options.content(for: viewModel.live, cache: widthCache)
+        if content.widthSample != widthSample { widthSample = content.widthSample }
         if content.title != title { title = content.title }
 
         let power = viewModel.powerConditions
@@ -461,9 +508,24 @@ final class MenuBarController: ObservableObject {
             self.showFrame(self.frame + 1)
         }
         timer.tolerance = interval * 0.15
-        // Keep moving while a menu is open or a slider is dragged.
+        // Keep moving while a slider is dragged.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+}
+
+/// Monospaced digits alone do not reserve space for 99 → 100 or 999 → 1000.
+struct MenuBarReadingText: View {
+    let title: String
+    let widthSample: String?
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Text(verbatim: widthSample ?? title).hidden().accessibilityHidden(true)
+            Text(verbatim: title)
+        }
+        .monospacedDigit()
+        .lineLimit(1)
     }
 }
 
@@ -471,12 +533,22 @@ struct MenuBarLabel: View {
     @ObservedObject var controller: MenuBarController
 
     var body: some View {
+        MenuBarLabelContent(image: controller.image, title: controller.title, widthSample: controller.widthSample)
+    }
+}
+
+struct MenuBarLabelContent: View {
+    let image: NSImage?
+    let title: String?
+    let widthSample: String?
+
+    var body: some View {
         HStack(spacing: 4) {
-            if let image = controller.image {
-                Image(nsImage: image)
+            if let image {
+                Image(nsImage: image).frame(width: 18, height: 18)
             }
-            if let title = controller.title {
-                Text(verbatim: title).monospacedDigit()
+            if let title {
+                MenuBarReadingText(title: title, widthSample: widthSample).fixedSize()
             }
         }
     }

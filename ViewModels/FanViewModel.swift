@@ -288,10 +288,30 @@ class FanViewModel: ObservableObject {
         return controlsFans || isInterfaceVisible ? 1.0 : 3.0
     }
 
-    /// Whether a window or the menu currently shows live values.
-    private var isInterfaceVisible: Bool { (isWindowVisible && selectedPage != .settings) || isMenuOpen }
+    /// An open menu shows a snapshot, so it need not accelerate background polling.
+    private var isInterfaceVisible: Bool { isWindowVisible && selectedPage != .settings }
     @Published private(set) var isWindowVisible = false
-    private var isMenuOpen = false
+    // A submenu can finish tracking before its parent. Keep the original rows
+    // until the last menu closes, even when the dashboard is also visible.
+    var isMenuOpen: Bool { menuReadings.isTracking }
+    let menuTrackingChanged = PassthroughSubject<Bool, Never>()
+    let menuReadings = MenuReadings()
+
+    final class MenuReadings: ObservableObject {
+        @Published private(set) var value = Reading()
+        private var trackingMenus = Set<ObjectIdentifier>()
+        var isTracking: Bool { !trackingMenus.isEmpty }
+
+        func update(_ reading: Reading) {
+            if !isTracking && value != reading { value = reading }
+        }
+
+        func track(_ menu: NSMenu, open: Bool) {
+            let id = ObjectIdentifier(menu)
+            if open { trackingMenus.insert(id) }
+            else { trackingMenus.remove(id) }
+        }
+    }
 
     func setWindowVisible(_ visible: Bool) {
         guard visible != isWindowVisible else { return }
@@ -304,9 +324,16 @@ class FanViewModel: ObservableObject {
             (NSMenu.didBeginTrackingNotification, true),
             (NSMenu.didEndTrackingNotification, false)
         ] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.isMenuOpen = isOpen
-                self?.interfaceVisibilityChanged()
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
+                guard let self, let menu = notification.object as? NSMenu else { return }
+                let wasOpen = self.isMenuOpen
+                self.menuReadings.track(menu, open: isOpen)
+                guard wasOpen != self.isMenuOpen else { return }
+                self.menuTrackingChanged.send(self.isMenuOpen)
+                if !self.isMenuOpen {
+                    self.menuReadings.update(self.live)
+                    self.publishLiveReading()
+                }
             }
         }
     }
@@ -317,6 +344,9 @@ class FanViewModel: ObservableObject {
     }
 
     private func publishLiveReading() {
+        // FanActions also observes this model. Publishing dashboard changes during
+        // menu tracking can replace the highlighted row, even with frozen readings.
+        guard !isMenuOpen else { return }
         if fans != live.fans { fans = live.fans }
         if cpuTemp != live.temperatures[.cpu] { cpuTemp = live.temperatures[.cpu] }
         if gpuTemp != live.temperatures[.gpu] { gpuTemp = live.temperatures[.gpu] }
@@ -357,6 +387,7 @@ class FanViewModel: ObservableObject {
         }
         if reading != live {
             live = reading
+            menuReadings.update(reading)
             liveDidChange.send()
         }
         if wasRuleApplied {

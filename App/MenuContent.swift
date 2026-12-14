@@ -3,27 +3,21 @@ import SwiftUI
 
 /// The menu that opens from the menu bar item.
 struct MenuContent: View {
-    @ObservedObject var viewModel: FanViewModel
+    let viewModel: FanViewModel
+    @ObservedObject var readings: FanViewModel.MenuReadings
     @Environment(\.openWindow) private var openWindow
-
-    @AppStorage(MenuBarOptions.Key.showsSpeed) private var showsSpeed = true
-    @AppStorage(MenuBarOptions.Key.showsCPU) private var showsCPU = false
-    @AppStorage(MenuBarOptions.Key.showsGPU) private var showsGPU = false
-    @AppStorage(MenuBarOptions.Key.showsBattery) private var showsBattery = false
-    @AppStorage(MenuBarOptions.Key.icon) private var icon = MenuBarIcon.fan
-    @AppStorage(MenuBarOptions.Key.animates) private var animates = false
 
     var body: some View {
         MenuPageButton(viewModel: viewModel, page: .dashboard)
         let temperatures = TriggerRule.SensorType.allCases.compactMap { sensor in
-            viewModel.getTempFor(sensor: sensor).map {
+            readings.value.temperatures[sensor].map {
                 sensor.displayName + " " + String(format: "%.1f°C", $0)
             }
         }
         if !temperatures.isEmpty {
             Button(temperatures.joined(separator: "  ·  ")) { viewModel.show(.dashboard, using: openWindow) }
         }
-        ForEach(viewModel.fans) { fan in
+        ForEach(readings.value.fans) { fan in
             Button(L10n.format(
                 "%@ — %d RPM (%@)", fan.name, fan.currentSpeed,
                 L10n.text(fan.isManual ? "Manual" : "Auto")
@@ -34,6 +28,31 @@ struct MenuContent: View {
         FanActions(viewModel: viewModel)
         Divider()
         MenuPageButton(viewModel: viewModel, page: .rules)
+        MenuBarDisplayOptions(viewModel: viewModel)
+
+        Divider()
+
+        MenuPageButton(viewModel: viewModel, page: .settings)
+        UpdateMenuButton(viewModel: viewModel)
+        Divider()
+        Button("Quit") {
+            NSApplication.shared.terminate(nil)
+        }
+    }
+}
+
+// Keep changes to checkmarks local to the submenu while the pointer is tracking.
+private struct MenuBarDisplayOptions: View {
+    let viewModel: FanViewModel
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage(MenuBarOptions.Key.showsSpeed) private var showsSpeed = true
+    @AppStorage(MenuBarOptions.Key.showsCPU) private var showsCPU = false
+    @AppStorage(MenuBarOptions.Key.showsGPU) private var showsGPU = false
+    @AppStorage(MenuBarOptions.Key.showsBattery) private var showsBattery = false
+    @AppStorage(MenuBarOptions.Key.icon) private var icon = MenuBarIcon.fan
+    @AppStorage(MenuBarOptions.Key.animates) private var animates = false
+
+    var body: some View {
         Menu("Show in Menu Bar") {
             Picker("Icon", selection: $icon) {
                 ForEach(MenuBarIcon.allCases) { Text($0.label).tag($0) }
@@ -49,15 +68,6 @@ struct MenuContent: View {
             Button("More Options…") {
                 viewModel.show(.menuBar, using: openWindow)
             }
-        }
-
-        Divider()
-
-        MenuPageButton(viewModel: viewModel, page: .settings)
-        UpdateMenuButton(viewModel: viewModel)
-        Divider()
-        Button("Quit") {
-            NSApplication.shared.terminate(nil)
         }
     }
 }

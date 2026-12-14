@@ -31,6 +31,20 @@ struct FanControlApp: App {
         .commands {
             // The app has one window; a second one would only duplicate it.
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                UpdateMenuButton(viewModel: viewModel)
+            }
+            CommandGroup(replacing: .appSettings) {
+                MenuPageButton(viewModel: viewModel, page: .settings)
+                    .keyboardShortcut(",")
+            }
+            CommandMenu("Fans") {
+                MenuPageButton(viewModel: viewModel, page: .dashboard).keyboardShortcut("1")
+                MenuPageButton(viewModel: viewModel, page: .rules).keyboardShortcut("2")
+                MenuPageButton(viewModel: viewModel, page: .menuBar).keyboardShortcut("3")
+                Divider()
+                FanActions(viewModel: viewModel)
+            }
         }
 
         MenuBarExtra {

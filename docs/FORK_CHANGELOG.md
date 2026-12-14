@@ -8,6 +8,9 @@ request, not as a replacement for the main README.
 
 ## 2.2.1
 
+- Open the dashboard, profiles, and menu bar settings with Command-1, Command-2, and Command-3. The Fans menu and the status item share profile selection, manual speed presets, and automatic reset.
+- The status menu shows available temperatures and fan speeds. Select a reading to open the dashboard. Check for updates from either menu.
+
 - Calmer colours that follow the Apple Human Interface Guidelines: the fans and the status bar are neutral, charts and gauges use muted tints, and orange or red only mark heat. The app icon uses a muted blue.
 
 ## 2.2.0

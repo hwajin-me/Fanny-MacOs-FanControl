@@ -211,7 +211,7 @@ struct MenuBarOptions: Equatable {
         case .purple: return FanPalette.purple
         case .orange: return FanPalette.orange
         case .red: return FanPalette.red
-        case .custom: return NSColor(hex: customColor) ?? .systemGreen
+        case .custom: return NSColor(hex: customColor) ?? FanPalette.green
         }
     }
 }

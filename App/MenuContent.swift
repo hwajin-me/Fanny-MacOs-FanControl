@@ -4,7 +4,6 @@ import SwiftUI
 /// The menu that opens from the menu bar item.
 struct MenuContent: View {
     @ObservedObject var viewModel: FanViewModel
-    @ObservedObject private var updates = UpdateController.shared
     @Environment(\.openWindow) private var openWindow
 
     @AppStorage(MenuBarOptions.Key.showsSpeed) private var showsSpeed = true
@@ -15,62 +14,32 @@ struct MenuContent: View {
     @AppStorage(MenuBarOptions.Key.animates) private var animates = false
 
     var body: some View {
+        MenuPageButton(viewModel: viewModel, page: .dashboard)
+        let temperatures = TriggerRule.SensorType.allCases.compactMap { sensor in
+            viewModel.getTempFor(sensor: sensor).map {
+                sensor.displayName + " " + String(format: "%.1f°C", $0)
+            }
+        }
+        if !temperatures.isEmpty {
+            Button(temperatures.joined(separator: "  ·  ")) { viewModel.show(.dashboard, using: openWindow) }
+        }
         ForEach(viewModel.fans) { fan in
             Button(L10n.format(
-                "%@ — %d RPM (%@)",
-                fan.name,
-                fan.currentSpeed,
+                "%@ — %d RPM (%@)", fan.name, fan.currentSpeed,
                 L10n.text(fan.isManual ? "Manual" : "Auto")
-            )) {
-                openMainWindow()
-            }
-        }
-
-        if let battery = viewModel.batteryTemp {
-            Button(L10n.format("Battery temperature: %.1f°C", battery)) {
-                openMainWindow()
-            }
+            )) { viewModel.show(.dashboard, using: openWindow) }
         }
 
         Divider()
-
-        Button("Open Fan Control Center...") {
-            openMainWindow()
-        }
-
-        Button("Reset All to Auto") {
-            viewModel.resetAll()
-        }
-        .disabled(!viewModel.isAuthorized)
-
+        FanActions(viewModel: viewModel)
         Divider()
-
-        if viewModel.isRulesEngineEnabled && viewModel.profiles.count > 1 {
-            Picker("Profile", selection: $viewModel.pinnedProfileID) {
-                Text("Automatic").tag(UUID?.none)
-                ForEach(viewModel.profiles.filter { $0.isEnabled || $0.isDefault }) { Text($0.displayName).tag(Optional($0.id)) }
-            }
-            .disabled(!viewModel.isAuthorized)
-            Divider()
-        }
-
-        Group {
-            Button("Manual: 20% Speed") { viewModel.setAllToPercentage(0.20) }
-            Button("Manual: 40% Speed") { viewModel.setAllToPercentage(0.40) }
-            Button("Manual: 50% Speed") { viewModel.setAllToPercentage(0.50) }
-            Button("Manual: 80% Speed") { viewModel.setAllToPercentage(0.80) }
-            Button("Manual: MAX Speed") { viewModel.setAllToPercentage(1.00) }
-        }
-        // Without the authorized helper these would do nothing, and say nothing.
-        .disabled(!viewModel.isAuthorized)
-
-        Divider()
-
+        MenuPageButton(viewModel: viewModel, page: .rules)
         Menu("Show in Menu Bar") {
             Picker("Icon", selection: $icon) {
                 ForEach(MenuBarIcon.allCases) { Text($0.label).tag($0) }
             }
             Toggle("Animate icon", isOn: $animates)
+                .disabled(icon == .none || icon == .ring)
             Divider()
             Toggle("Fan Speed", isOn: $showsSpeed)
             Toggle("CPU Temperature", isOn: $showsCPU)
@@ -78,26 +47,96 @@ struct MenuContent: View {
             Toggle("Battery Temperature", isOn: $showsBattery)
             Divider()
             Button("More Options…") {
-                viewModel.selectedPage = .menuBar
-                openMainWindow()
+                viewModel.show(.menuBar, using: openWindow)
             }
         }
 
         Divider()
 
-        if case .available(let release) = updates.state {
-            Button(L10n.format("Update to %@…", release.tagName)) {
-                viewModel.selectedPage = .settings
-                openMainWindow()
-            }
-        }
-
+        MenuPageButton(viewModel: viewModel, page: .settings)
+        UpdateMenuButton(viewModel: viewModel)
+        Divider()
         Button("Quit") {
             NSApplication.shared.terminate(nil)
         }
     }
+}
 
-    private func openMainWindow() {
+struct MenuPageButton: View {
+    let viewModel: FanViewModel
+    let page: AppPage
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button { viewModel.show(page, using: openWindow) } label: {
+            Label(page == .settings ? page.title + "…" : page.title, systemImage: page.icon)
+        }
+    }
+}
+
+struct UpdateMenuButton: View {
+    let viewModel: FanViewModel
+    @ObservedObject private var updates = UpdateController.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        if case .available(let release) = updates.state {
+            Button(L10n.format("Update to %@…", release.tagName)) {
+                viewModel.show(.settings, using: openWindow)
+            }
+        } else {
+            Button("Check for Updates…") {
+                viewModel.show(.settings, using: openWindow)
+                Task { await updates.check() }
+            }
+        }
+    }
+}
+
+struct FanActions: View {
+    @Environment(\.openWindow) private var openWindow
+    @ObservedObject var viewModel: FanViewModel
+
+    var body: some View {
+        if !viewModel.isAuthorized {
+            Button("Authorization Required") { viewModel.show(.dashboard, using: openWindow) }
+        } else {
+            Group {
+                Toggle("Control fans with profiles", isOn: $viewModel.isRulesEngineEnabled)
+                if viewModel.isRulesEngineEnabled {
+                    let profile = viewModel.activeProfile.map { " · " + $0.displayName } ?? ""
+                    Menu(L10n.text("Profile") + profile) {
+                        Picker("Profile", selection: $viewModel.pinnedProfileID) {
+                            Text("Automatic").tag(UUID?.none)
+                            ForEach(viewModel.profiles.filter { $0.isEnabled }) {
+                                Text($0.displayName).tag(Optional($0.id))
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    }
+                }
+                Menu("Manual") {
+                    if viewModel.isRulesEngineEnabled {
+                        Text("Manual changes turn profile control off.")
+                        Divider()
+                    }
+                    ForEach([20, 40, 50, 80, 100], id: \.self) { percent in
+                        Button((Double(percent) / 100).formatted(.percent)) {
+                            viewModel.setAllToPercentage(Double(percent) / 100)
+                        }
+                    }
+                }
+                Button("Reset All to Auto") { viewModel.resetAll() }
+            }
+            .disabled(viewModel.fans.isEmpty)
+        }
+    }
+}
+
+extension FanViewModel {
+    @MainActor
+    func show(_ page: AppPage, using openWindow: OpenWindowAction) {
+        selectedPage = page
         NSApp.activate(ignoringOtherApps: true)
         if let window = MainWindowDelegate.shared.window {
             window.makeKeyAndOrderFront(nil)

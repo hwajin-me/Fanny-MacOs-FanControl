@@ -331,53 +331,7 @@ struct TempHistoryChartView: View, Equatable {
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Chart {
-                    if #available(macOS 15, *) {
-                        // One vectorized plot per series instead of a SwiftUI mark per sample.
-                        ForEach(selectedSensors, id: \.self) { sensor in
-                            LinePlot(marks[.sensor(sensor)] ?? [],
-                                     x: .value("Time", \.time),
-                                     y: .value(Text(sensor.displayName), \.value),
-                                     series: .value("Series", \.seriesKey))
-                                .foregroundStyle(sensor.color)
-                                .interpolationMethod(.monotone)
-                        }
-                        if hasFans && showFanTargetHistory {
-                            LinePlot(marks[.fanTarget] ?? [],
-                                     x: .value("Time", \.time),
-                                     y: .value("Fan target", \.value),
-                                     series: .value("Series", \.seriesKey))
-                                .foregroundStyle(Color(nsColor: FanPalette.blue))
-                                .lineStyle(StrokeStyle(lineWidth: 2.2))
-                                .interpolationMethod(.stepCenter)
-                        }
-                    } else {
-                        ForEach(selectedSensors, id: \.self) { sensor in
-                            ForEach(marks[.sensor(sensor)] ?? []) { point in
-                                LineMark(
-                                    x: .value(L10n.text("Time"), point.time),
-                                    y: .value(L10n.text("Temperature"), point.value),
-                                    series: .value(L10n.text("Sensor"), sensor.displayName)
-                                )
-                                .foregroundStyle(sensor.color)
-                                .interpolationMethod(.monotone)
-                            }
-                        }
-
-                        if hasFans && showFanTargetHistory {
-                            ForEach(marks[.fanTarget] ?? []) { point in
-                                LineMark(
-                                    x: .value(L10n.text("Time"), point.time),
-                                    y: .value(L10n.text("Fan target"), point.value),
-                                    series: .value(L10n.text("Series"), L10n.text("Fan target"))
-                                )
-                                .foregroundStyle(Color(nsColor: FanPalette.blue))
-                                .lineStyle(StrokeStyle(lineWidth: 2.2))
-                                .interpolationMethod(.stepCenter)
-                            }
-                        }
-                    }
-                }
+                historyChart(marks)
                 .chartXScale(domain: windowStart...now)
                 .chartYScale(domain: 0.0...chartScaleMaximum)
                 .chartXAxis {
@@ -480,6 +434,61 @@ struct TempHistoryChartView: View, Equatable {
         }
         .toggleStyle(CheckboxToggleStyle())
         .help(L10n.format("Show %@ temperature in the graph", sensor.displayName))
+    }
+
+    /// `if #available` lives in a `ViewBuilder`: the Chart builder of older SDKs
+    /// (CI) has no `buildLimitedAvailability`, so the check cannot sit inside `Chart`.
+    @ViewBuilder
+    private func historyChart(_ marks: [ChartSeries: [ChartPoint]]) -> some View {
+        if #available(macOS 15, *) {
+            Chart {
+                // One vectorized plot per series instead of a SwiftUI mark per sample.
+                ForEach(selectedSensors, id: \.self) { sensor in
+                    LinePlot(marks[.sensor(sensor)] ?? [],
+                             x: .value("Time", \.time),
+                             y: .value(Text(sensor.displayName), \.value),
+                             series: .value("Series", \.seriesKey))
+                        .foregroundStyle(sensor.color)
+                        .interpolationMethod(.monotone)
+                }
+                if hasFans && showFanTargetHistory {
+                    LinePlot(marks[.fanTarget] ?? [],
+                             x: .value("Time", \.time),
+                             y: .value("Fan target", \.value),
+                             series: .value("Series", \.seriesKey))
+                        .foregroundStyle(Color(nsColor: FanPalette.blue))
+                        .lineStyle(StrokeStyle(lineWidth: 2.2))
+                        .interpolationMethod(.stepCenter)
+                }
+            }
+        } else {
+            Chart {
+                ForEach(selectedSensors, id: \.self) { sensor in
+                    ForEach(marks[.sensor(sensor)] ?? []) { point in
+                        LineMark(
+                            x: .value(L10n.text("Time"), point.time),
+                            y: .value(L10n.text("Temperature"), point.value),
+                            series: .value(L10n.text("Sensor"), sensor.displayName)
+                        )
+                        .foregroundStyle(sensor.color)
+                        .interpolationMethod(.monotone)
+                    }
+                }
+
+                if hasFans && showFanTargetHistory {
+                    ForEach(marks[.fanTarget] ?? []) { point in
+                        LineMark(
+                            x: .value(L10n.text("Time"), point.time),
+                            y: .value(L10n.text("Fan target"), point.value),
+                            series: .value(L10n.text("Series"), L10n.text("Fan target"))
+                        )
+                        .foregroundStyle(Color(nsColor: FanPalette.blue))
+                        .lineStyle(StrokeStyle(lineWidth: 2.2))
+                        .interpolationMethod(.stepCenter)
+                    }
+                }
+            }
+        }
     }
 
     private var fanTargetToggle: some View {

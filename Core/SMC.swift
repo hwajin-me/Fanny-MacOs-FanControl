@@ -146,7 +146,7 @@ extension Float {
     init?(_ bytes: [UInt8]) {
         if bytes.count < 4 { return nil }
         self = bytes.withUnsafeBytes {
-            return $0.load(fromByteOffset: 0, as: Self.self)
+            return $0.loadUnaligned(fromByteOffset: 0, as: Self.self)
         }
     }
 
@@ -441,6 +441,7 @@ public class SMC {
         }
         // One bit per fan. Only this fan's bit may change: setting a fan that is already
         // forced has to keep it and every other fan as they are.
+        guard current.isFinite, (0...Double(UInt16.max)).contains(current) else { return false }
         let fansMode = UInt16(current)
         let bit = UInt16(1) << UInt16(id)
         let newMode = mode == .forced ? fansMode | bit : fansMode & ~bit

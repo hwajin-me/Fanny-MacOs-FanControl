@@ -78,7 +78,6 @@
 "Animate on battery" = "Im Batteriebetrieb animieren";
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "Die Animation weckt den Prozessor immer wieder auf. Im Energiesparmodus ruht sie stets.";
 "Any" = "Beliebig";
-"Appearance" = "Darstellung";
 "Apple style" = "Apple-Stil";
 "Asks GitHub once a day for a newer version." = "Fragt GitHub einmal täglich nach einer neueren Version.";
 "Automatic" = "Automatisch";

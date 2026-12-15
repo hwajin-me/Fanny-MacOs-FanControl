@@ -79,7 +79,6 @@
 "Animate on battery" = "배터리 사용 시 애니메이션";
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "애니메이션이 반복해서 프로세서를 깨웁니다. 저전력 모드에서는 항상 멈춥니다.";
 "Any" = "상관없음";
-"Appearance" = "모양";
 "Apple style" = "Apple 스타일";
 "Asks GitHub once a day for a newer version." = "새 버전이 있는지 하루에 한 번 GitHub에 확인합니다.";
 "Automatic" = "자동";

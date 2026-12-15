@@ -79,7 +79,6 @@
 "Animate on battery" = "使用电池时显示动画";
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "动画会不断唤醒处理器。在低电量模式下始终停止。";
 "Any" = "任意";
-"Appearance" = "外观";
 "Apple style" = "Apple 风格";
 "Asks GitHub once a day for a newer version." = "每天向 GitHub 查询一次是否有新版本。";
 "Automatic" = "自动";

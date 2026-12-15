@@ -24,8 +24,10 @@ struct PowerConditions: Equatable {
                 guard let details = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
                       details[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
                       let level = details[kIOPSCurrentCapacityKey] as? Int,
-                      let maximum = details[kIOPSMaxCapacityKey] as? Int, maximum > 0 else { continue }
-                result.batteryLevel = level * 100 / maximum
+                      let maximum = details[kIOPSMaxCapacityKey] as? Int, maximum > 0,
+                      (0...maximum).contains(level) else { continue }
+                // Through Double so an unexpected IOKit capacity cannot overflow.
+                result.batteryLevel = Int((Double(level) * 100 / Double(maximum)).rounded(.down))
             }
         }
 

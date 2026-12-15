@@ -312,11 +312,6 @@ struct SettingsView: View {
                     Text("Hides the Dock icon. Fan Control stays available in the menu bar.")
                 }
             }
-            Section {
-                FanStylePicker()
-            } header: {
-                Text("Appearance")
-            }
             CloudSyncSection()
             UpdateSection()
         }

@@ -6,6 +6,12 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.3
+
+- Fixed a crash that could occur while reading temperatures when a GPU or battery sensor changed its value between two reads.
+- The menu bar fan style setting now appears only in **Menu Bar** settings. The duplicate **Appearance** section has been removed from **Settings**.
+- Fan Control now ignores out-of-range battery capacity and fan mode values instead of stopping.
+
 ## 2.3.2
 
 - **Sync All Fans Together** now matches percentages across fans with different RPM ranges. Linking existing manual targets uses the highest target percentage. Automatic fans stay automatic until you select Manual.

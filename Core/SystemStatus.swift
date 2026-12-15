@@ -93,6 +93,12 @@ enum SystemStatusReader {
             guard let value = smc.getValue(key), value >= 10, value <= 115 else { return nil }
             return value
         }
+        func firstValidTemperature(_ keys: [String]) -> Double? {
+            for key in keys {
+                if let value = validTemperature(key) { return value }
+            }
+            return nil
+        }
 
         return SystemStatusJSON(
             fans: fans,
@@ -100,8 +106,11 @@ enum SystemStatusReader {
             // highest valid reading is conservative for thermal control and avoids
             // making the result depend on the first key that happens to respond.
             cpuTemp: cpuKeys.compactMap(validTemperature).max(),
-            gpuTemp: gpuKeys.lazy.compactMap(validTemperature).first,
-            batteryTemp: batteryKeys.lazy.compactMap(validTemperature).first,
+            // Never use `lazy.compactMap(...).first` here: it runs the transform
+            // once to find the index and again to read it, force-unwrapping the
+            // second SMC read, which traps when a sensor flickers in between.
+            gpuTemp: firstValidTemperature(gpuKeys),
+            batteryTemp: firstValidTemperature(batteryKeys),
             reportedFanCount: reported
         )
     }

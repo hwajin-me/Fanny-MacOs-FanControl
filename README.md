@@ -21,7 +21,11 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.3.3](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.3)
+## What’s new in [2.3.4](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.4)
+
+- Fixed fans that could stop when Fan Control took them over from macOS. On Apple Silicon, macOS can reclaim a fan a fraction of a second after it switches to Manual. The helper now detects this and takes the fan back. After updating, authorize fan adjustments once more because the helper changed.
+
+### Crash fix in [2.3.3](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.3)
 
 - Fixed a crash that could occur while reading temperatures when a GPU or battery sensor changed its value between two reads.
 - The menu bar fan style setting now appears only in **Menu Bar** settings. The duplicate **Appearance** section has been removed from **Settings**.

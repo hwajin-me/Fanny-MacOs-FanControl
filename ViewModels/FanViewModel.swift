@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import AppKit
 import Combine
 import ServiceManagement
@@ -605,8 +606,10 @@ class FanViewModel: ObservableObject {
         }
     }
 
-    private func releaseRuleControl() {
+    /// `line` names the caller in the log, to explain why macOS got the fans back.
+    private func releaseRuleControl(line: Int = #line) {
         guard wasRuleApplied, !controlRequestPending else { return }
+        Self.controlLog.notice("Releasing fans to macOS from line \(line, privacy: .public)")
         controlRequestPending = true
         helper.reset { [weak self] success in
             DispatchQueue.main.async {
@@ -629,6 +632,8 @@ class FanViewModel: ObservableObject {
         }
     }
 
+    static let controlLog = Logger(subsystem: "com.pair.FanControl", category: "control")
+
     private func applyRuleControl(_ percent: Double) {
         guard !controlRequestPending, !live.fans.isEmpty else { return }
         controlRequestPending = true
@@ -648,6 +653,7 @@ class FanViewModel: ObservableObject {
                         self.lastSetSpeedPercent = allSucceeded && self.isRulesEngineEnabled ? percent : nil
                         if allSucceeded { self.modeMismatchCounts.removeAll() }
                         else {
+                            Self.controlLog.error("A fan command of the profile failed")
                             self.needsControlReset = true
                             self.releaseRuleControl()
                         }

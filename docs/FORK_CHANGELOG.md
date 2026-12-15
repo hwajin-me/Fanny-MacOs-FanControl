@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.4
+
+- Fixed fans that could stop when Fan Control took them over from macOS. On Apple Silicon, macOS can reclaim a fan a fraction of a second after it switches to Manual. The helper now detects this and takes the fan back. After updating, authorize fan adjustments once more because the helper changed.
+
 ## 2.3.3
 
 - Fixed a crash that could occur while reading temperatures when a GPU or battery sensor changed its value between two reads.

@@ -49,6 +49,9 @@ func setFan(fanId: Int, mode: Int, speed: Int?) {
             exit(1)
         }
         
+        // A fan that macOS controlled until now may be taken back right after the write.
+        let wasForced = smc.getValue(smc.fanModeKey(fanId)) == 1
+
         // 1. Set mode to forced
         let modeSuccess = smc.setFanMode(fanId, mode: .forced)
         guard modeSuccess else {
@@ -59,6 +62,7 @@ func setFan(fanId: Int, mode: Int, speed: Int?) {
         
         // 2. Set speed
         let speedSuccess = smc.setFanSpeed(fanId, speed: targetSpeed)
+            && (wasForced || smc.holdForcedMode(fanId, speed: targetSpeed))
         if speedSuccess {
             print("SUCCESS: Fan \(fanId) set to Manual (\(targetSpeed) RPM)")
         } else {

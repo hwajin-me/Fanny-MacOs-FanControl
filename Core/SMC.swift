@@ -595,6 +595,7 @@ public class SMC {
         return retryModeWrite(fanId: fanId, maxAttempts: 300)
     }
 
+
     private func retryModeWrite(fanId: Int, maxAttempts: Int) -> Bool {
         let modeKey = fanModeKey(fanId)
         var modeVal = SMCVal_t(modeKey)
@@ -608,6 +609,31 @@ public class SMC {
     }
 
     #endif
+
+    /// Right after control returns to macOS, thermalmonitord can still overwrite a new
+    /// manual mode a fraction of a second later. The write succeeds, so nothing else
+    /// notices, and the fan stops at its automatic target of 0 RPM. Watch the mode
+    /// for a moment and take the fan back once more when that happens.
+    public func holdForcedMode(_ id: Int, speed: Int, for seconds: Double = 1.5) -> Bool {
+        #if !arch(arm64)
+        // Intel Macs report forced fans through FS!, and thermalmonitord does not race there.
+        return true
+        #else
+        let deadline = Date().addingTimeInterval(seconds)
+        var reasserted = 0
+        while Date() < deadline {
+            usleep(100_000)
+            lock.lock()
+            var modeVal = SMCVal_t(fanModeKey(id))
+            let forced = read(&modeVal) == kIOReturnSuccess && modeVal.bytes[0] == 1
+            lock.unlock()
+            if forced { continue }
+            reasserted += 1
+            guard reasserted <= 3, setFanMode(id, mode: .forced), setFanSpeed(id, speed: speed) else { return false }
+        }
+        return true
+        #endif
+    }
 
     public func resetFanControl() -> Bool {
         lock.lock()

@@ -19,9 +19,13 @@ brew install --cask fanny-fan-control
 
 You can monitor temperatures and fan speeds without administrator access. To change speeds, select **Authorize & Enable Fan Adjustments** on the dashboard and approve the macOS prompt. The app installs a privileged helper in `/Library/PrivilegedHelperTools`. Updates retain authorization unless the helper changes.
 
-**To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry. At moderate temperatures, macOS can then stop the fans for a while. To avoid that, turn on **Keep fan speeds when quitting** in Settings: manual and profile-controlled fans keep their speed until Fan Control starts again or macOS takes them back, for example after a restart. An update whose helper needs a new authorization still returns the fans to macOS first.
+**To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running, and so do ⌘Q and **Quit** in the Dock: they close the window and the Dock icon, and the app stays in the menu bar. To quit, choose **Quit** in the menu bar menu. Logging out, restarting and shutting down still quit it. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry. At moderate temperatures, macOS can then stop the fans for a while. To avoid that, turn on **Keep fan speeds when quitting** in Settings: manual and profile-controlled fans keep their speed until Fan Control starts again or macOS takes them back, for example after a restart. An update whose helper needs a new authorization still returns the fans to macOS first.
 
-## What’s new in [2.3.8](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.8)
+## What’s new in [2.3.9](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.9)
+
+- ⌘Q and **Quit** in the Dock no longer stop fan control: they close the window and the Dock icon, and Fan Control keeps running in the menu bar. Only **Quit** in the menu bar menu, an update, logging out, restarting and shutting down quit the app.
+
+### [2.3.8](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.8)
 
 - **Keep fan speeds when quitting** lets fan commands that are under way finish first, so linked fans no longer end up half manual. After a failed command, or before an update whose helper needs a new authorization, the fans go back to macOS instead.
 - Turning on a profile while the fans run faster than it asks now slows them down at the configured rate instead of at once.

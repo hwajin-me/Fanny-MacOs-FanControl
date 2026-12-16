@@ -388,6 +388,12 @@ class MainWindowDelegate: NSObject, NSWindowDelegate {
         onVisibilityChange(window.occlusionState.contains(.visible))
     }
 
+    /// Closes the window the way its close button does.
+    func hide() {
+        guard let window else { return }
+        _ = windowShouldClose(window)
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         sender.orderOut(nil)
         // The occlusion state may follow late, or not at all.

@@ -36,7 +36,7 @@ struct MenuContent: View {
         UpdateMenuButton(viewModel: viewModel)
         Divider()
         Button("Quit") {
-            NSApplication.shared.terminate(nil)
+            AppQuit.quit()
         }
     }
 }
@@ -147,6 +147,10 @@ extension FanViewModel {
     @MainActor
     func show(_ page: AppPage, using openWindow: OpenWindowAction) {
         selectedPage = page
+        // ⌘Q hides the Dock icon along with the window; bring it back with the window.
+        if !runInAccessoryMode, NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
         NSApp.activate(ignoringOtherApps: true)
         if let window = MainWindowDelegate.shared.window {
             window.makeKeyAndOrderFront(nil)

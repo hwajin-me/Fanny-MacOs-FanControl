@@ -69,6 +69,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var releaseFans: () -> Bool = { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard AppQuit.quitsForReal || Self.isSystemQuit else {
+            MainWindowDelegate.shared.hide()
+            sender.setActivationPolicy(.accessory)
+            return .terminateCancel
+        }
+        let reply = confirmTermination(sender)
+        if reply == .terminateCancel { AppQuit.quitsForReal = false }
+        return reply
+    }
+
+    /// Logging out, restarting and shutting down send a quit event with a reason.
+    private static var isSystemQuit: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventClass == kCoreEventClass, event.eventID == kAEQuitApplication else { return false }
+        return event.attributeDescriptor(forKeyword: kAEQuitReason) != nil
+    }
+
+    private func confirmTermination(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if releaseFans() { return .terminateNow }
         // Without a way out, a broken helper would also block logging out.
         let alert = NSAlert()
@@ -85,6 +103,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: "runInAccessoryMode") {
             NSApp.setActivationPolicy(.accessory)
         }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
+        ) { _ in MainActor.assumeIsolated { AppQuit.quitsForReal = true } }
     }
 
     /// A click on the Dock icon shows the hidden window instead of creating another one.

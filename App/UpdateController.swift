@@ -161,7 +161,7 @@ import Security
             helper.standardOutput = FileHandle.nullDevice
             helper.standardError = FileHandle.nullDevice
             try helper.run()
-            NSApp.terminate(nil)
+            AppQuit.quit()
         } catch {
             if mounted { try? await Self.command("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
             try? fm.removeItem(at: staging)

@@ -151,6 +151,18 @@ held = missing.acceptTemperature(nil, previous: held, sensor: .cpu)
 check(held == nil, "tenth missed reading forgets temperature")
 check(RuleEvaluator.decide(profile: fixed, temperatures: [:]) == nil, "fixed profile releases without CPU or GPU")
 check(RuleEvaluator.decide(profile: fixed, temperatures: [.battery: 40]) == nil, "battery cannot sustain fixed control")
+let cpuCurve = TriggerRule(sensor: .cpu, ruleType: .curve)
+let gpuCurve = TriggerRule(sensor: .gpu, ruleType: .curve)
+func releases(_ rules: [TriggerRule], driving: TriggerRule.SensorType,
+              _ temperatures: [TriggerRule.SensorType: Double]) -> Bool {
+    RuleEvaluator.mustRelease(drivingSensor: driving, temperatures: temperatures, hasDemand: RuleEvaluator.decide(
+        profile: FanProfile(name: "Sensors", rules: rules), temperatures: temperatures) != nil)
+}
+check(!releases([cpuCurve, gpuCurve], driving: .gpu, [.cpu: 50]), "CPU rule takes over from an idle GPU")
+check(releases([gpuCurve], driving: .gpu, [.cpu: 50]), "lost GPU without another rule releases")
+check(releases([cpuCurve, gpuCurve], driving: .cpu, [.gpu: 50]), "lost CPU always releases")
+check(releases([cpuCurve, gpuCurve], driving: .gpu, [.battery: 30]), "lost chip sensors release")
+check(!releases([gpuCurve], driving: .gpu, [.gpu: 50]), "readable driving sensor keeps control")
 let warmRules = FanProfile(name: "Protected rules", rules: [low])
 check(RuleEvaluator.decide(profile: warmRules, temperatures: [.cpu: 95])?.percent == 100, "rules yield to die protection")
 check(RuleEvaluator.decide(profile: FanProfile(name: "No demand"), temperatures: [.cpu: 95]) == nil, "protection does not create manual demand")

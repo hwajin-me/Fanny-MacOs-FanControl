@@ -799,15 +799,6 @@ class FanViewModel: ObservableObject {
             releaseRuleControl()
             return
         }
-        // The sensor that last asked for a speed is gone. That is no sign of cooling,
-        // so macOS takes over at once instead of after a slow ramp down.
-        // A constant speed depends on the temperature of the chip for its protection.
-        let lostSensor = drivingSensor.map { live.temperatures[$0] == nil }
-            ?? (activeProfile?.mode == .fixed && live.temperatures.hottest == nil)
-        if wasRuleApplied, lostSensor {
-            releaseRuleControl()
-            return
-        }
         response.maximumCommandRiseRatePercentPerSecond = maximumCommandRiseRatePercentPerSecond
         response.maximumCommandFallRatePercentPerSecond = maximumCommandFallRatePercentPerSecond
         response.coolingTemperatureHysteresis = coolingTemperatureHysteresis
@@ -824,6 +815,15 @@ class FanViewModel: ObservableObject {
         }
         let decision = activeProfile.flatMap {
             RuleEvaluator.decide(profile: $0, temperatures: controlTemperatures)
+        }
+        // A constant speed depends on the temperature of the chip for its protection.
+        let mustRelease = drivingSensor.map {
+            RuleEvaluator.mustRelease(drivingSensor: $0, temperatures: live.temperatures,
+                                      hasDemand: decision != nil)
+        } ?? (activeProfile?.mode == .fixed && live.temperatures.hottest == nil)
+        if wasRuleApplied, mustRelease {
+            releaseRuleControl()
+            return
         }
         if activeRuleID != decision?.ruleID {
             activeRuleID = decision?.ruleID

@@ -285,6 +285,20 @@ enum RuleEvaluator {
         let percent: Double
     }
 
+    /// Whether macOS has to take over because the sensor that last asked for a speed is
+    /// gone. That alone is no sign of cooling. But Apple Silicon powers down an idle GPU,
+    /// whose sensors then stop responding for a while. As long as the CPU is readable and
+    /// another rule still asks for a speed, that rule takes over; giving the fans to macOS
+    /// would stop them.
+    static func mustRelease(
+        drivingSensor: TriggerRule.SensorType,
+        temperatures: [TriggerRule.SensorType: Double],
+        hasDemand: Bool
+    ) -> Bool {
+        guard temperatures[drivingSensor] == nil else { return false }
+        return temperatures[.cpu] == nil || !hasDemand
+    }
+
     static func decide(
         rules: [TriggerRule],
         temperatures: [TriggerRule.SensorType: Double],

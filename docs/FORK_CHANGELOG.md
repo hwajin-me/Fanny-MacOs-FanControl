@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.10
+
+- The fans no longer stop when the GPU sensor that a rule follows goes quiet, which Apple Silicon does with an idle GPU. Another rule that still asks for a speed takes over while the CPU sensor works; otherwise the fans go back to macOS as before.
+
 ## 2.3.8
 
 - **Keep fan speeds when quitting** lets fan commands that are under way finish first, so linked fans no longer end up half manual. After a failed command, or before an update whose helper needs a new authorization, the fans go back to macOS instead.

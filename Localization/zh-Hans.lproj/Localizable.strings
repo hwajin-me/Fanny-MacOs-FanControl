@@ -127,7 +127,7 @@
 "Green" = "绿色";
 "Hides the Dock icon. Fan Control stays available in the menu bar." = "隐藏程序坞图标。“风扇控制”仍可从菜单栏使用。";
 "Keep fan speeds when quitting" = "退出时保持风扇转速";
-"Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while." = "在 Fan Control 再次启动前，风扇保持当前转速。否则由 macOS 接管，风扇可能会暂停一段时间。";
+"Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "手动或由描述文件控制的风扇在退出后保持转速，直到 Fan Control 再次启动或 macOS 收回控制（例如重新启动后）。否则 macOS 会立即接管，风扇可能会暂停一段时间。";
 "Highest speed wins" = "以最高转速为准";
 "Icon" = "图标";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "若未选取任何项目，会显示风扇图标，以便随时访问菜单。";

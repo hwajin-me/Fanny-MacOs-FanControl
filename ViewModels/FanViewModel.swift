@@ -176,7 +176,7 @@ class FanViewModel: ObservableObject {
     private var wasRuleApplied = false
     private var needsControlReset = false
     /// Kept while the fans slow down after its rule has cleared.
-    private var drivingSensor: TriggerRule.SensorType?
+    var drivingSensor: TriggerRule.SensorType?
     private var lastSetSpeedPercent: Double? = nil
     var response = ThermalController()
     private var sanitizer = TemperatureSanitizer()
@@ -227,12 +227,16 @@ class FanViewModel: ObservableObject {
     static let keepsFanSpeedsOnQuitKey = "keepsFanSpeedsOnQuit"
     private var keepsFanSpeedsOnQuit: Bool { UserDefaults.standard.bool(forKey: Self.keepsFanSpeedsOnQuitKey) }
 
-    func releaseFansBeforeExit() -> Bool {
+    /// `replacement` is the app that an update installs. Its helper has to be the one
+    /// installed now, or the kept fans could not be changed until it is authorized.
+    func releaseFansBeforeExit(replacingWith replacement: URL? = nil) -> Bool {
         guard wasRuleApplied || controlRequestPending || manualControlRequested
             || (isAuthorized && live.fans.contains(where: \.isManual)) else { return true }
-        if keepsFanSpeedsOnQuit {
+        let helperStays = replacement.map(HelperClient.installedHelperMatches(app:)) ?? true
+        // Commands that already started finish first, so that linked fans do not end up
+        // half manual. If they do not finish in time, macOS gets the fans back instead.
+        if keepsFanSpeedsOnQuit, helperStays, isAuthorized, helper.waitUntilIdle(timeout: 8) {
             Self.controlLog.notice("Quitting without returning the fans to macOS, as set")
-            helper.cancelPending()
             return true
         }
         pendingUserAction = nil
@@ -715,6 +719,16 @@ class FanViewModel: ObservableObject {
         modeMismatchCounts.removeAll()
     }
 
+    /// Average actual speed of the fans, as a percentage of their range.
+    private func currentFanPercent() -> Double? {
+        let values = live.fans.compactMap { fan -> Double? in
+            let range = Double(fan.maxSpeed - fan.minSpeed)
+            guard range > 0 else { return nil }
+            return min(max(Double(fan.currentSpeed - fan.minSpeed) / range * 100, 0), 100)
+        }
+        return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+    }
+
     private func endManualTakeover() {
         manualGeneration += 1
         manualTargets.removeAll()
@@ -830,6 +844,13 @@ class FanViewModel: ObservableObject {
             return
         }
         let now = Date()
+        if !wasRuleApplied, response.filteredRuleTargetPercent == nil,
+           let current = currentFanPercent(), current > desiredPercent {
+            // Taking over fans that run faster than the profile asks: slow them down at
+            // the configured rate instead of at once. A higher demand still applies at once.
+            response.filteredRuleTargetPercent = current
+            response.lastRuleEvaluationDate = now
+        }
         let stabilizedPercent = response.deadbandedRuleTarget(toward: desiredPercent, now: now)
         let filteredPercent = response.filteredRuleTarget(toward: stabilizedPercent, now: now)
 

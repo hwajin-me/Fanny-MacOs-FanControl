@@ -54,6 +54,8 @@ final class HelperClient: @unchecked Sendable {
     private var pending: [Command] = []
     private var draining = false
     private var running: Process?
+    /// When a command last failed. Its completion may still wait for the main thread.
+    private var lastFailure: Date?
 
     func set(fan: Int, mode: Int, speed: Int?, completion: @escaping (Bool) -> Void) {
         var arguments = ["set", String(fan), String(mode)]
@@ -63,6 +65,31 @@ final class HelperClient: @unchecked Sendable {
 
     func reset(completion: @escaping (Bool) -> Void) {
         enqueue(Command(arguments: ["reset"], completion: { success in DispatchQueue.main.async { completion(success) } }))
+    }
+
+    /// Lets queued and running commands finish, for at most `timeout`. Only off the
+    /// helper queue; their completions are not delivered while the main thread waits.
+    /// False also when a command failed recently: the fans may be half set.
+    func waitUntilIdle(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            lock.lock()
+            let idle = pending.isEmpty && !draining
+            let failed = lastFailure.map { Date().timeIntervalSince($0) < 30 } ?? false
+            lock.unlock()
+            if idle { return !failed }
+            usleep(50_000)
+        }
+        return false
+    }
+
+    /// Whether the helper inside `app` is the one installed now, so that it keeps working
+    /// without another authorization.
+    static func installedHelperMatches(app: URL) -> Bool {
+        let bundled = app.appendingPathComponent("Contents/MacOS/smc-helper")
+        guard let new = try? Data(contentsOf: bundled), let installed = try? Data(contentsOf: URL(fileURLWithPath: path))
+        else { return false }
+        return SHA256.hash(data: new) == SHA256.hash(data: installed)
     }
 
     func cancelPending() {
@@ -95,7 +122,13 @@ final class HelperClient: @unchecked Sendable {
             }
             let command = pending.removeFirst()
             lock.unlock()
-            command.completion(run(command))
+            let success = run(command)
+            if !success {
+                lock.lock()
+                lastFailure = Date()
+                lock.unlock()
+            }
+            command.completion(success)
         }
     }
 

@@ -6,6 +6,12 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.8
+
+- **Keep fan speeds when quitting** lets fan commands that are under way finish first, so linked fans no longer end up half manual. After a failed command, or before an update whose helper needs a new authorization, the fans go back to macOS instead.
+- Turning on a profile while the fans run faster than it asks now slows them down at the configured rate instead of at once.
+- Switching profiles no longer returns the fans to macOS because a sensor of the previous profile stopped reporting.
+
 ## 2.3.7
 
 - New in Settings: **Keep fan speeds when quitting**. On Apple Silicon, macOS stops the fans at moderate temperatures once it gets them back, for a minute or more. With this setting, quitting and updating leave the fans at their speed until Fan Control starts again, and it then continues with them.

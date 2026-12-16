@@ -90,6 +90,8 @@ extension FanViewModel {
         activeProfileID = id
         // A cooling request of the previous profile must not be confirmed for this one.
         response.profileDidChange()
+        // Nor may a sensor of the previous profile decide that control is lost.
+        drivingSensor = nil
     }
 
     func saveProfiles() {

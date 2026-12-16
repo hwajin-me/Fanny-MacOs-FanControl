@@ -11,7 +11,7 @@ struct FanControlApp: App {
         let viewModel = FanViewModel()
         _viewModel = StateObject(wrappedValue: viewModel)
         menuBar = MenuBarController(viewModel: viewModel)
-        UpdateController.shared.willReplaceApp = { viewModel.releaseFansBeforeExit() }
+        UpdateController.shared.willReplaceApp = { viewModel.releaseFansBeforeExit(replacingWith: $0) }
         appDelegate.releaseFans = { viewModel.releaseFansBeforeExit() }
         UpdateController.shared.startAutomaticChecks()
         let defaults = UserDefaults.standard

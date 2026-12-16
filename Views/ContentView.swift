@@ -314,7 +314,7 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $keepsFanSpeedsOnQuit) {
                     Text("Keep fan speeds when quitting")
-                    Text("Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while.")
+                    Text("Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while.")
                 }
             }
             CloudSyncSection()

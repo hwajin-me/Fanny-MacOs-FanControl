@@ -127,7 +127,7 @@
 "Green" = "녹색";
 "Hides the Dock icon. Fan Control stays available in the menu bar." = "Dock 아이콘을 가립니다. Fan Control은 메뉴 막대에서 계속 사용할 수 있습니다.";
 "Keep fan speeds when quitting" = "종료할 때 팬 속도 유지";
-"Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while." = "Fan Control이 다시 시작될 때까지 팬이 현재 속도를 유지합니다. 끄면 macOS가 제어를 넘겨받아 팬이 잠시 멈출 수 있습니다.";
+"Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "수동 또는 프로필로 제어 중인 팬은 종료 후에도 Fan Control이 다시 시작되거나 macOS가 제어를 되찾을 때까지(예: 재시동 후) 속도를 유지합니다. 끄면 macOS가 바로 제어를 넘겨받아 팬이 잠시 멈출 수 있습니다.";
 "Highest speed wins" = "가장 높은 속도가 우선";
 "Icon" = "아이콘";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "아무것도 선택하지 않으면 메뉴에 계속 접근할 수 있도록 팬 아이콘이 표시됩니다.";

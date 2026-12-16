@@ -126,7 +126,7 @@ Manual percentages describe the range between each fan’s minimum and maximum R
 
 ### Curves and rules
 
-A curve can use smooth or stepped transitions between up to eight points. For a single threshold, add a rule such as “When the CPU reaches 75 °C, request 80%.” Choose whether the highest speed or the first matching rule wins. Requests of 90% or more take priority and apply immediately.
+A curve can use smooth or stepped transitions between up to eight points. Drag points to shape it. Double-click or right-click the graph to add a point, and press Delete or right-click a point to remove it. Below the first point, macOS controls the fans. For a single threshold, add a rule such as “When the CPU reaches 75 °C, request 80%.” Choose whether the highest speed or the first matching rule wins. Requests of 90% or more take priority and apply immediately.
 
 If fans repeatedly speed up and slow down around a threshold, adjust the cooling confirmation time or the fall rate. The history chart lets you compare the requested speed against temperatures.
 
@@ -139,7 +139,7 @@ If fans repeatedly speed up and slow down around a threshold, adjust the cooling
 
 ### Menu bar and sync
 
-Display speeds as RPM, compact numbers, or percentages. Choose a fan, ring, dot, or ringed dot, or show just the readings. Animation pauses on battery by default.
+Display speeds as RPM, compact numbers, or percentages. Choose a fan, the Tahoe fan with swept blades in a ring, a ring, dot, or ringed dot, or show just the readings. Animation pauses on battery by default.
 
 <details>
 <summary>Menu bar options</summary>

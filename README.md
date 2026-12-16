@@ -19,9 +19,13 @@ brew install --cask fanny-fan-control
 
 You can monitor temperatures and fan speeds without administrator access. To change speeds, select **Authorize & Enable Fan Adjustments** on the dashboard and approve the macOS prompt. The app installs a privileged helper in `/Library/PrivilegedHelperTools`. Updates retain authorization unless the helper changes.
 
-**To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
+**To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry. At moderate temperatures, macOS can then stop the fans for a while. To avoid that, turn on **Keep fan speeds when quitting** in Settings: the fans keep their speed until Fan Control starts again.
 
-## What’s new in [2.3.6](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.6)
+## What’s new in [2.3.7](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.7)
+
+- New in Settings: **Keep fan speeds when quitting**. On Apple Silicon, macOS stops the fans at moderate temperatures once it gets them back, for a minute or more. With this setting, quitting and updating leave the fans at their speed until Fan Control starts again, and it then continues with them.
+
+### Menu bar style in [2.3.6](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.6)
 
 - A new Tahoe fan style for the menu bar: swept blades turn inside a still ring, like the app icon. Choose it under **Menu Bar** › **Menu bar fan style**.
 

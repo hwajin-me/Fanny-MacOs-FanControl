@@ -125,6 +125,8 @@
 "From" = "From";
 "Green" = "Green";
 "Hides the Dock icon. Fan Control stays available in the menu bar." = "Hides the Dock icon. Fan Control stays available in the menu bar.";
+"Keep fan speeds when quitting" = "Keep fan speeds when quitting";
+"Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while." = "Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while.";
 "Highest speed wins" = "Highest speed wins";
 "Icon" = "Icon";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "If nothing is selected, the fan icon is shown so that the menu stays reachable.";

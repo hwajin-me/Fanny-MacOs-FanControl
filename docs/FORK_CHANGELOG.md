@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.7
+
+- New in Settings: **Keep fan speeds when quitting**. On Apple Silicon, macOS stops the fans at moderate temperatures once it gets them back, for a minute or more. With this setting, quitting and updating leave the fans at their speed until Fan Control starts again, and it then continues with them.
+
 ## 2.3.6
 
 - A new Tahoe fan style for the menu bar: swept blades turn inside a still ring, like the app icon. Choose it under **Menu Bar** › **Menu bar fan style**.

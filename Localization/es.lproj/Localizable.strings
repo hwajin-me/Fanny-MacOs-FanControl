@@ -125,6 +125,8 @@
 "From" = "Desde";
 "Green" = "Verde";
 "Hides the Dock icon. Fan Control stays available in the menu bar." = "Oculta el icono del Dock. Fan Control sigue disponible en la barra de menús.";
+"Keep fan speeds when quitting" = "Mantener la velocidad de los ventiladores al salir";
+"Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while." = "Los ventiladores mantienen su velocidad hasta que Fan Control vuelva a abrirse. Si no, macOS toma el control y puede detenerlos un tiempo.";
 "Highest speed wins" = "Gana la velocidad más alta";
 "Icon" = "Icono";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "Si no se selecciona nada, se muestra el icono de ventilador para que el menú siga siendo accesible.";

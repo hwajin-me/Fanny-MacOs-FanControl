@@ -222,9 +222,19 @@ class FanViewModel: ObservableObject {
     /// Blocks until macOS controls the fans again, including fans set by hand: without this
     /// app nothing would raise a manual speed when the Mac gets hot. This must not wait for
     /// the main queue, since an update quits the app from there.
+    /// Fans stay at their speed when the app quits, until it starts again. On Apple
+    /// Silicon, macOS stops them at moderate temperatures once it gets them back.
+    static let keepsFanSpeedsOnQuitKey = "keepsFanSpeedsOnQuit"
+    private var keepsFanSpeedsOnQuit: Bool { UserDefaults.standard.bool(forKey: Self.keepsFanSpeedsOnQuitKey) }
+
     func releaseFansBeforeExit() -> Bool {
         guard wasRuleApplied || controlRequestPending || manualControlRequested
             || (isAuthorized && live.fans.contains(where: \.isManual)) else { return true }
+        if keepsFanSpeedsOnQuit {
+            Self.controlLog.notice("Quitting without returning the fans to macOS, as set")
+            helper.cancelPending()
+            return true
+        }
         pendingUserAction = nil
         // Normally a fraction of a second. The limit covers the handover that an
         // interrupted speed change can leave behind on Apple Silicon.
@@ -245,6 +255,12 @@ class FanViewModel: ObservableObject {
         guard isAuthorized, !controlRequestPending, !fans.isEmpty else { return }
         let isFirstReading = !hasCheckedForAbandonedControl
         hasCheckedForAbandonedControl = true
+        if isFirstReading, !isRulesEngineEnabled, keepsFanSpeedsOnQuit, fans.contains(where: \.isManual) {
+            // Kept on purpose when the app last quit: they are the user's manual speeds.
+            manualControlRequested = true
+            for fan in fans where fan.isManual { manualTargets[fan.id] = fan.targetSpeed }
+            return
+        }
         if isRulesEngineEnabled || isFirstReading, fans.contains(where: \.isManual) { wasRuleApplied = true }
     }
 

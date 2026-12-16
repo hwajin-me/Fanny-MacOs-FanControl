@@ -287,6 +287,7 @@ struct AuthorizationCard: View {
 
 struct SettingsView: View {
     @AppStorage("startAtLogin") private var loginPreference = false
+    @AppStorage(FanViewModel.keepsFanSpeedsOnQuitKey) private var keepsFanSpeedsOnQuit = false
     @ObservedObject var viewModel: FanViewModel
 
     var body: some View {
@@ -310,6 +311,10 @@ struct SettingsView: View {
                 Toggle(isOn: $viewModel.runInAccessoryMode) {
                     Text("Run in accessory mode")
                     Text("Hides the Dock icon. Fan Control stays available in the menu bar.")
+                }
+                Toggle(isOn: $keepsFanSpeedsOnQuit) {
+                    Text("Keep fan speeds when quitting")
+                    Text("Fans stay at their current speed until Fan Control starts again. Otherwise macOS takes over, which can stop them for a while.")
                 }
             }
             CloudSyncSection()

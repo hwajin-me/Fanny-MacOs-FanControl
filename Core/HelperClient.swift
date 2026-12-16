@@ -10,7 +10,7 @@ final class HelperClient: @unchecked Sendable {
 
     /// Raise the number at the end when `Helper` or `Core/SMC.swift` changes how fans are
     /// controlled. The app then asks for authorization again; other updates keep it.
-    static let path = "\(directory)/\(name).3"
+    static let path = "\(directory)/\(name).4"
     private static let directory = "/Library/PrivilegedHelperTools"
     private static let name = "com.pair.FanControl.smc-helper"
 

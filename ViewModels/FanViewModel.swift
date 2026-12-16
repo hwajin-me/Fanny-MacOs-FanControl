@@ -276,6 +276,8 @@ class FanViewModel: ObservableObject {
             self.sanitizer = TemperatureSanitizer()
             self.contextMonitor.reset()
             self.smcQueue.async { self.smc.refreshAfterWake(); self.powerNeedsRefresh = true }
+            // Firmware may return manual fans to macOS during sleep; restore them.
+            if !self.manualTargets.isEmpty { self.beginTakeover() }
             self.modeMismatchCounts.removeAll()
             self.updateStatus()
         }
@@ -514,7 +516,8 @@ class FanViewModel: ObservableObject {
         }
     }
 
-    private func setFanMode(fanId: Int, mode: Int, speed: Int? = nil, request: UUID? = nil) {
+    private func setFanMode(fanId: Int, mode: Int, speed: Int? = nil, request: UUID? = nil,
+                            reassertion: Bool = false) {
         guard isAuthorized else {
             if let request { modeFeedback.completed(fanId, request: request, success: false) }
             return
@@ -530,7 +533,11 @@ class FanViewModel: ObservableObject {
             if generation != self.manualGeneration {
                 // The fans went back to macOS after this command was sent.
             } else if success, mode == 1, let speed {
-                if self.manualTargets[fanId] == nil { self.beginTakeover() }
+                // Every change from automatic to manual is a new takeover, also for a fan
+                // that was manual before and that macOS took back since.
+                let wasManual = self.live.fans.first { $0.id == fanId }?.isManual ?? false
+                // A reassertion stays inside its window, so its limit holds.
+                if !reassertion, self.manualTargets[fanId] == nil || !wasManual { self.beginTakeover() }
                 self.manualTargets[fanId] = speed
             } else if mode == 0 {
                 self.manualTargets[fanId] = nil
@@ -713,7 +720,7 @@ class FanViewModel: ObservableObject {
         takeoverReassertions += 1
         Self.controlLog.notice("macOS took back \(lost.count, privacy: .public) fan(s) during a takeover; sending manual again")
         for fan in lost {
-            if let speed = manualTargets[fan.id] { setFanMode(fanId: fan.id, mode: 1, speed: speed) }
+            if let speed = manualTargets[fan.id] { setFanMode(fanId: fan.id, mode: 1, speed: speed, reassertion: true) }
         }
         return true
     }

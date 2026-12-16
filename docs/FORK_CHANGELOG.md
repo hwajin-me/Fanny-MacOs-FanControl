@@ -6,6 +6,13 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.5
+
+- Switching the last manual fan to Auto now hands control back to macOS completely. On Apple Silicon Macs that unlock fan control through Ftst, macOS could otherwise not take the fans back.
+- If a fan command fails, the helper returns the other fans to macOS only when it can confirm that none of them is manual.
+- After sleep, and whenever a fan changes from Auto to Manual again, Fan Control restores a manual fan that macOS took back.
+- After updating, authorize fan adjustments once more because the helper changed.
+
 ## 2.3.4
 
 - Fans no longer stop when you take manual control while a profile runs. Fan Control used to return the fans to macOS first, which stopped them for about 12 seconds. It now hands them over directly.

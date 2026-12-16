@@ -21,7 +21,14 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.3.4](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.4)
+## What’s new in [2.3.5](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.5)
+
+- Switching the last manual fan to Auto now hands control back to macOS completely. On Apple Silicon Macs that unlock fan control through Ftst, macOS could otherwise not take the fans back.
+- If a fan command fails, the helper returns the other fans to macOS only when it can confirm that none of them is manual.
+- After sleep, and whenever a fan changes from Auto to Manual again, Fan Control restores a manual fan that macOS took back.
+- After updating, authorize fan adjustments once more because the helper changed.
+
+### Fan handover in [2.3.4](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.4)
 
 - Fans no longer stop when you take manual control while a profile runs. Fan Control used to return the fans to macOS first, which stopped them for about 12 seconds. It now hands them over directly.
 - On Apple Silicon, macOS can take a fan back for several seconds after Fan Control takes over. Fan Control now sends the command again at the first automatic reading in that window.

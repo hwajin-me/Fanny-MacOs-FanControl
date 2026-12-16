@@ -30,29 +30,34 @@ func getStatus() {
     }
 }
 
-/// Returns a fan that could not be set to automatic control. Other fans that the user
-/// set to manual keep their mode; only when none is left does macOS get back control
-/// completely, which also releases Ftst on Apple Silicon.
-func rollBack(_ fanId: Int, smc: SMC) {
-    let count = SystemStatusReader.count(smc.getValue("FNum")) ?? 0
+/// Returns a fan to automatic control. Other fans that the user set to manual keep
+/// their mode; only when none is left does macOS get back control completely, which
+/// also releases Ftst on Apple Silicon.
+@discardableResult
+func rollBack(_ fanId: Int, smc: SMC) -> Bool {
+    // Hand everything back only when every other fan is known to be automatic. An
+    // unreadable count or mode must not stop a fan that another command controls.
+    guard let count = SystemStatusReader.count(smc.getValue("FNum")) else {
+        return smc.setFanMode(fanId, mode: .automatic)
+    }
     // Older Intel Macs report forced fans only through the FS! mask.
     let mask = smc.getValue("FS! ")
-    let othersForced = (0..<count).contains {
-        $0 != fanId && SystemStatusReader.fanMode(index: $0, mode: smc.getValue(smc.fanModeKey($0)), forcedMask: mask) == 1
+    let othersAutomatic = (0..<count).allSatisfy { index in
+        guard index != fanId else { return true }
+        let mode = smc.getValue(smc.fanModeKey(index))
+        if mode == nil && mask == nil { return false }
+        return SystemStatusReader.fanMode(index: index, mode: mode, forcedMask: mask) != 1
     }
-    if othersForced {
-        _ = smc.setFanMode(fanId, mode: .automatic)
-    } else {
-        _ = smc.resetFanControl()
-    }
+    return othersAutomatic ? smc.resetFanControl() : smc.setFanMode(fanId, mode: .automatic)
 }
 
 func setFan(fanId: Int, mode: Int, speed: Int?) {
     let smc = SMC.shared
     
     if mode == 0 {
-        // Automatic mode
-        let success = smc.setFanMode(fanId, mode: .automatic)
+        // Automatic mode. The last manual fan returns control completely, which also
+        // releases Ftst on Apple Silicon; otherwise macOS would not take the fans back.
+        let success = rollBack(fanId, smc: smc)
         if success {
             print("SUCCESS: Fan \(fanId) set to Automatic")
         } else {

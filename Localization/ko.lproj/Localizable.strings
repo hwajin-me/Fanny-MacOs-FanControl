@@ -103,7 +103,8 @@
 "Delete the profile “%@”?" = "프로필 “%@”을(를) 삭제하시겠습니까?";
 "Dot" = "점";
 "Dot in circle" = "원 안의 점";
-"Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans." = "점을 드래그하여 곡선을 만드세요. 그래프를 이중 클릭하면 점을 추가하고, 선택한 점을 Delete 키로 제거합니다. 첫 점보다 낮은 구간에서는 macOS가 팬을 제어합니다.";
+"Drag points to shape the curve. Double-click or right-click the graph to add a point; press Delete or right-click a point to remove it. Below the first point, macOS controls the fans." = "점을 드래그하여 곡선을 만드세요. 그래프를 이중 클릭하거나 우클릭하면 점을 추가하고, Delete 키를 누르거나 점을 우클릭하면 제거합니다. 첫 점보다 낮은 구간에서는 macOS가 팬을 제어합니다.";
+"Add stage here" = "여기에 단계 추가";
 "Drag to reorder" = "드래그하여 순서 변경";
 "Duplicate" = "복제";
 "Enable profile" = "프로필 활성화";

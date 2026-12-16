@@ -32,6 +32,8 @@ check(SettingsSnapshot(defaults: second) == a, "applied settings match, whatever
 check(second.object(forKey: "menuBarColor") == nil, "a value that is absent returns to its default")
 check(!second.bool(forKey: "isRulesEngineEnabled"), "profile control follows shared settings")
 
+/// The smallest valid profile list, for documents that test other keys.
+let profiles = #""fanProfiles":[{"id":"\#(FanProfile.defaultID)","name":"Quiet","rules":[]}]"#
 func refused(_ json: String) -> SettingsSnapshot.Failure? {
     do { _ = try SettingsSnapshot.decode(Data(json.utf8)); return nil } catch { return error as? SettingsSnapshot.Failure }
 }
@@ -39,10 +41,12 @@ check(refused("{") == .unreadable, "damaged document")
 check(refused(#"{"version":3,"modified":1,"settings":{}}"#) == .newerVersion, "newer version")
 check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[]}}"#) == .unreadable, "no profiles")
 check(refused(#"{"version":1,"modified":1,"settings":{"fanProfiles":[{}]}}"#) == .unreadable, "no default profile")
-let high = try SettingsSnapshot.decode(Data(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5000}}"#.utf8))
+let high = try SettingsSnapshot.decode(Data(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5000,\#(profiles)}}"#.utf8))
 check(high.snapshot.settings["coolingTemperatureHysteresis"] as? Double == 5, "number out of range is limited")
 check(refused(#"{"version":1,"modified":1,"settings":{"menuBarIcon":3}}"#) == .unreadable, "wrong type")
-check(refused(#"{"version":1,"modified":1,"settings":{"futureKey":3}}"#) == nil, "unknown keys are ignored")
+check(refused(#"{"version":1,"modified":1,"settings":{"futureKey":3,\#(profiles)}}"#) == nil, "unknown keys are ignored")
+check(refused(#"{"version":1,"modified":1,"settings":{"coolingTemperatureHysteresis":5}}"#) == .unreadable,
+      "a document without profiles would replace them and release the fans")
 
 let old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
 let c = SettingsSnapshot(defaults: store("c", speed: 12)), d = SettingsSnapshot(defaults: store("d", speed: 1))

@@ -252,6 +252,15 @@ public class SMC {
                 return nil
             }
 
+            // Decode only as many bytes as the key really has.
+            let required: Int
+            switch val.dataType {
+            case SMCDataType.UI8.rawValue: required = 1
+            case SMCDataType.UI32.rawValue, SMCDataType.FLT.rawValue: required = 4
+            default: required = 2
+            }
+            guard Int(val.dataSize) >= required else { return nil }
+
             switch val.dataType {
             case SMCDataType.UI8.rawValue:
                 return Double(val.bytes[0])
@@ -275,22 +284,22 @@ public class SMC {
                 let result: Double = Double(UInt16(val.bytes[0]) * 256 + UInt16(val.bytes[1]))
                 return Double(result / 512)
             case SMCDataType.SP78.rawValue:
-                let intValue: Double = Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1]))
+                let intValue: Double = Double(Int16(bitPattern: UInt16(bytes: (val.bytes[0], val.bytes[1]))))
                 return Double(intValue / 256)
             case SMCDataType.SP87.rawValue:
-                let intValue: Double = Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1]))
+                let intValue: Double = Double(Int16(bitPattern: UInt16(bytes: (val.bytes[0], val.bytes[1]))))
                 return Double(intValue / 128)
             case SMCDataType.SP96.rawValue:
-                let intValue: Double = Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1]))
+                let intValue: Double = Double(Int16(bitPattern: UInt16(bytes: (val.bytes[0], val.bytes[1]))))
                 return Double(intValue / 64)
             case SMCDataType.SPA5.rawValue:
                 let result: Double = Double(UInt16(val.bytes[0]) * 256 + UInt16(val.bytes[1]))
                 return Double(result / 32)
             case SMCDataType.SPB4.rawValue:
-                let intValue: Double = Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1]))
+                let intValue: Double = Double(Int16(bitPattern: UInt16(bytes: (val.bytes[0], val.bytes[1]))))
                 return Double(intValue / 16)
             case SMCDataType.SPF0.rawValue:
-                let intValue: Double = Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1]))
+                let intValue: Double = Double(Int16(bitPattern: UInt16(bytes: (val.bytes[0], val.bytes[1]))))
                 return intValue
             case SMCDataType.FLT.rawValue:
                 let value: Float? = Float(val.bytes)
@@ -629,7 +638,8 @@ public class SMC {
             lock.unlock()
             if forced { continue }
             reasserted += 1
-            guard reasserted <= 3, setFanMode(id, mode: .forced), setFanSpeed(id, speed: speed) else { return false }
+            // A takeover can wait for thermalmonitord; never start one after the deadline.
+            guard reasserted <= 3, Date() < deadline, setFanMode(id, mode: .forced), setFanSpeed(id, speed: speed) else { return false }
         }
         return true
         #endif
@@ -709,7 +719,8 @@ public class SMC {
             }
         }
 
-        guard keyInfo.dataSize > 0 else { return kIOReturnNotFound }
+        // Larger keys do not fit the 32-byte payload and would be written back truncated.
+        guard keyInfo.dataSize > 0, keyInfo.dataSize <= 32 else { return kIOReturnNotFound }
         value.pointee.dataSize = UInt32(keyInfo.dataSize)
         value.pointee.dataType = keyInfo.dataType.toString()
         input.keyInfo.dataSize = keyInfo.dataSize

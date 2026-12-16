@@ -86,6 +86,9 @@ struct SettingsSnapshot: Equatable {
             guard isValid else { throw Failure.unreadable }
             snapshot.settings[key] = value
         }
+        // Every Mac saves its profiles before it uploads. Without them the file is damaged,
+        // and applying it would replace the profiles here and release the fans.
+        guard snapshot.settings["fanProfiles"] != nil else { throw Failure.unreadable }
         return (snapshot, Date(timeIntervalSince1970: modified))
     }
 

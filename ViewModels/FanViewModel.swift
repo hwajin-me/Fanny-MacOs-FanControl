@@ -131,7 +131,7 @@ class FanViewModel: ObservableObject {
             restartPollingIfNeeded()
             if isRulesEngineEnabled { pendingUserAction = nil; clearModeFeedback() }
             if !isRulesEngineEnabled {
-                releaseRuleControl()
+                if !isHandingOverToManual { releaseRuleControl() }
                 activeRuleID = nil
                 response.resetRuleResponse()
             }
@@ -190,6 +190,17 @@ class FanViewModel: ObservableObject {
     }
     private var pendingUserAction: (() -> Void)?
     private var modeMismatchCounts: [Int: Int] = [:]
+    /// For a while after Fan Control takes a fan from macOS, thermalmonitord can still
+    /// switch it back to automatic, which stops it at these temperatures. Until then a
+    /// single automatic reading of a fan meant to be manual sends the command again.
+    private var takeoverDeadline = Date.distantPast
+    private let takeoverWindow: TimeInterval = 20
+    private var manualTargets: [Int: Int] = [:]
+    private var takeoverReassertions = 0
+    private var isHandingOverToManual = false
+    /// Raised when the fans go back to macOS, so that an older manual command finishing
+    /// later cannot bring back its target and reassert it.
+    private var manualGeneration = 0
     private let emergencyBypassPercent = RuleEvaluator.emergencyPercent
     private let releaseToAutoPercent = 0.5
     
@@ -252,6 +263,7 @@ class FanViewModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange,
                                                object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.screensSleeping else { return }
+            self.smcQueue.async { self.powerNeedsRefresh = true }
             self.updateStatus()
         }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -263,7 +275,7 @@ class FanViewModel: ObservableObject {
             self.response.resetRuleResponse()
             self.sanitizer = TemperatureSanitizer()
             self.contextMonitor.reset()
-            self.smcQueue.async { self.smc.refreshAfterWake() }
+            self.smcQueue.async { self.smc.refreshAfterWake(); self.powerNeedsRefresh = true }
             self.modeMismatchCounts.removeAll()
             self.updateStatus()
         }
@@ -420,6 +432,19 @@ class FanViewModel: ObservableObject {
         windowReadings.update(live, history: tempHistory, power: powerConditions)
     }
 
+    /// Power source and lid state change rarely, and reading them costs IOKit and
+    /// registry lookups. Only on `smcQueue`.
+    private var cachedPower: (conditions: PowerConditions, time: TimeInterval)?
+    private var powerNeedsRefresh = false
+    private func currentPowerConditions() -> PowerConditions {
+        let now = ProcessInfo.processInfo.systemUptime
+        if !powerNeedsRefresh, let cachedPower, now - cachedPower.time < 10 { return cachedPower.conditions }
+        let conditions = PowerConditions.current()
+        cachedPower = (conditions, now)
+        powerNeedsRefresh = false
+        return conditions
+    }
+
     func updateStatus() {
         guard !isStatusUpdateInProgress else { return }
         isStatusUpdateInProgress = true
@@ -429,7 +454,7 @@ class FanViewModel: ObservableObject {
         // far more energy than the reading itself; it is needed only to change speeds.
         smcQueue.async { [weak self, smc] in
             let status = SystemStatusReader.read(from: smc, allowSensorOnly: true)
-            let conditions = PowerConditions.current()
+            let conditions = self?.currentPowerConditions() ?? PowerConditions.current()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isStatusUpdateInProgress = false
@@ -470,10 +495,12 @@ class FanViewModel: ObservableObject {
         if wasRuleApplied {
             for fan in reading.fans {
                 modeMismatchCounts[fan.id] = fan.isManual ? 0 : modeMismatchCounts[fan.id, default: 0] + 1
-                if modeMismatchCounts[fan.id, default: 0] >= 3 { lastSetSpeedPercent = nil }
+                let threshold = Date() < takeoverDeadline ? 1 : 3
+                if modeMismatchCounts[fan.id, default: 0] >= threshold { lastSetSpeedPercent = nil }
             }
         }
-        if userControlPending == 0, !status.fans.isEmpty, !status.fans.contains(where: \.isManual) {
+        let reasserted = reassertManualFans(status.fans)
+        if !reasserted, userControlPending == 0, !status.fans.isEmpty, !status.fans.contains(where: \.isManual) {
             manualControlRequested = false
         }
         adoptManualFans(status.fans)
@@ -496,9 +523,18 @@ class FanViewModel: ObservableObject {
         userControlPending += 1
         readingGeneration += 1
         restartPollingIfNeeded()
+        let generation = manualGeneration
         helper.set(fan: fanId, mode: mode, speed: speed) { [weak self] success in
             guard let self else { return }
             self.userControlPending -= 1
+            if generation != self.manualGeneration {
+                // The fans went back to macOS after this command was sent.
+            } else if success, mode == 1, let speed {
+                if self.manualTargets[fanId] == nil { self.beginTakeover() }
+                self.manualTargets[fanId] = speed
+            } else if mode == 0 {
+                self.manualTargets[fanId] = nil
+            }
             self.readingGeneration += 1
             if let request {
                 self.modeFeedback.completed(fanId, request: request, success: success)
@@ -510,15 +546,26 @@ class FanViewModel: ObservableObject {
 
     /// Finish releasing profile ownership before applying an explicit command. If a
     /// reset fails, the next poll retries it and retains the latest user action.
-    private func performUserAction(feedback: FanModeFeedback = .empty, _ action: @escaping () -> Void) {
+    private func performUserAction(feedback: FanModeFeedback = .empty, keepsManual: Bool = false,
+                                   _ action: @escaping () -> Void) {
         if modeFeedback != feedback { modeFeedback = feedback }
         pendingUserAction = action
         hasCheckedForAbandonedControl = true
         // The helper coalesces writes by fan. Only a global action or the start
         // of a profile handoff should discard pending writes for other fans.
+        let handsOver = keepsManual && wasRuleApplied && !controlRequestPending
         if feedback == .empty || isRulesEngineEnabled { helper.cancelPending() }
+        isHandingOverToManual = handsOver
         if isRulesEngineEnabled { isRulesEngineEnabled = false }
-        if wasRuleApplied || controlRequestPending {
+        isHandingOverToManual = false
+        if handsOver {
+            // The fans stay manual, so the profile hands them over directly. A reset
+            // in between stopped them, and they need about 12 seconds to spin up again.
+            Self.controlLog.notice("Handing profile control to a manual command without a reset")
+            forgetRuleControl()
+            pendingUserAction = nil
+            action()
+        } else if wasRuleApplied || controlRequestPending {
             releaseRuleControl()
         } else {
             pendingUserAction = nil
@@ -533,7 +580,10 @@ class FanViewModel: ObservableObject {
         let linked = linkedFans
         var feedback = modeFeedback
         _ = feedback.begin(ids: ids, mode: mode)
-        performUserAction(feedback: feedback) { [weak self] in
+        // A direct handover only when every fan stays manual; otherwise the profile's
+        // other fans would keep its last speed with nothing controlling them.
+        let coversAll = Set(ids) == Set(live.fans.map(\.id))
+        performUserAction(feedback: feedback, keepsManual: mode == 1 && coversAll) { [weak self] in
             guard let self else { return }
             let queued = self.modeFeedback.takeQueued()
             let start = linked ? FanJSON.linkedStart(self.live.fans) : nil
@@ -571,7 +621,7 @@ class FanViewModel: ObservableObject {
         let linked = linkedFans
         // Match the whole percent displayed beside the slider on every fan.
         let requested = linked ? (fraction * 100).rounded() / 100 : fraction
-        performUserAction { [weak self] in
+        performUserAction(keepsManual: linked || live.fans.count == 1) { [weak self] in
             guard let self else { return }
             for fan in self.live.fans where linked || fan.id == fanId {
                 self.setFanMode(fanId: fan.id, mode: 1, speed: fan.rpm(forFraction: requested))
@@ -584,9 +634,11 @@ class FanViewModel: ObservableObject {
     }
 
     private func resetUserFans() {
+        endManualTakeover()
         helper.reset { [weak self] success in
             DispatchQueue.main.async {
                 if success {
+                    self?.endManualTakeover()
                     self?.manualControlRequested = false
                     self?.restartPollingIfNeeded()
                     self?.updateStatus()
@@ -596,7 +648,7 @@ class FanViewModel: ObservableObject {
     }
 
     func setAllToPercentage(_ pct: Double) {
-        performUserAction { [weak self] in self?.applyUserPercentage(pct) }
+        performUserAction(keepsManual: true) { [weak self] in self?.applyUserPercentage(pct) }
     }
 
     private func applyUserPercentage(_ pct: Double) {
@@ -616,13 +668,9 @@ class FanViewModel: ObservableObject {
                 guard let self else { return }
                 self.controlRequestPending = false
                 if success {
-                    self.wasRuleApplied = false
-                    self.needsControlReset = false
+                    self.forgetRuleControl()
                     self.manualControlRequested = false
-                    self.drivingSensor = nil
-                    self.lastSetSpeedPercent = nil
-                    self.response.resetRuleResponse()
-                    self.modeMismatchCounts.removeAll()
+                    self.endManualTakeover()
                     let action = self.pendingUserAction
                     self.pendingUserAction = nil
                     action?()
@@ -634,9 +682,46 @@ class FanViewModel: ObservableObject {
 
     static let controlLog = Logger(subsystem: "com.pair.FanControl", category: "control")
 
+    /// Profile ownership ends; the fans keep whatever mode they have.
+    private func forgetRuleControl() {
+        wasRuleApplied = false
+        needsControlReset = false
+        drivingSensor = nil
+        lastSetSpeedPercent = nil
+        response.resetRuleResponse()
+        modeMismatchCounts.removeAll()
+    }
+
+    private func endManualTakeover() {
+        manualGeneration += 1
+        manualTargets.removeAll()
+        takeoverDeadline = .distantPast
+    }
+
+    private func beginTakeover() {
+        takeoverDeadline = Date().addingTimeInterval(takeoverWindow)
+        takeoverReassertions = 0
+    }
+
+    /// Sends a manual command again when macOS took the fan back during a takeover.
+    /// Returns whether it did, so the manual request is not given up meanwhile.
+    private func reassertManualFans(_ fans: [FanJSON]) -> Bool {
+        guard isAuthorized, !isRulesEngineEnabled, !wasRuleApplied, userControlPending == 0,
+              pendingUserAction == nil, Date() < takeoverDeadline, takeoverReassertions < 5 else { return false }
+        let lost = fans.filter { !$0.isManual && manualTargets[$0.id] != nil }
+        guard !lost.isEmpty else { return false }
+        takeoverReassertions += 1
+        Self.controlLog.notice("macOS took back \(lost.count, privacy: .public) fan(s) during a takeover; sending manual again")
+        for fan in lost {
+            if let speed = manualTargets[fan.id] { setFanMode(fanId: fan.id, mode: 1, speed: speed) }
+        }
+        return true
+    }
+
     private func applyRuleControl(_ percent: Double) {
         guard !controlRequestPending, !live.fans.isEmpty else { return }
         controlRequestPending = true
+        if !wasRuleApplied { beginTakeover() }
         // Keep ownership even after a partial failure, so a later tick can reset it.
         wasRuleApplied = true
         var remaining = live.fans.count

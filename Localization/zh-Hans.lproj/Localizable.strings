@@ -103,7 +103,8 @@
 "Delete the profile “%@”?" = "要删除配置“%@”吗？";
 "Dot" = "圆点";
 "Dot in circle" = "圆圈中的圆点";
-"Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans." = "拖移节点以调整曲线。在图表中双击可添加节点；按 Delete 可移除所选节点。低于首个节点时，由 macOS 控制风扇。";
+"Drag points to shape the curve. Double-click or right-click the graph to add a point; press Delete or right-click a point to remove it. Below the first point, macOS controls the fans." = "拖移节点以调整曲线。在图表中双击或右键点按可添加节点；按 Delete 或右键点按节点可将其移除。低于首个节点时，由 macOS 控制风扇。";
+"Add stage here" = "在此添加阶段";
 "Drag to reorder" = "拖移以重新排序";
 "Duplicate" = "复制";
 "Enable profile" = "启用配置";

@@ -150,7 +150,14 @@ struct TempHistoryChartView: View, Equatable {
             let start = now.addingTimeInterval(-duration)
             points.removeAll(keepingCapacity: true)
             maximum = 105
-            for record in records where record.timestamp >= start && record.timestamp <= now {
+            // Records are in timestamp order: skip everything before the window at once.
+            var low = 0, high = records.count
+            while low < high {
+                let mid = (low + high) / 2
+                if records[mid].timestamp < start { low = mid + 1 } else { high = mid }
+            }
+            for record in records[low...] {
+                guard record.timestamp <= now else { continue }
                 for kind in series {
                     let value: Double?
                     switch kind {

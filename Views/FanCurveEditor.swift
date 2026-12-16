@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // MARK: - Fan Curve Editor
 
@@ -70,13 +71,16 @@ struct FanCurveEditor: View {
                         // Before storing the result: afterwards no point is new any more.
                         selection = result.first { !rule.points.contains($0) }?.id
                         rule.points = result
+                    } else {
+                        // Too close to another point, or no room left: say so instead of nothing.
+                        NSSound.beep()
                     }
                 },
                 onDelete: delete
             )
             .frame(height: 230)
 
-            Text("Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans.")
+            Text("Drag points to shape the curve. Double-click or right-click the graph to add a point; press Delete or right-click a point to remove it. Below the first point, macOS controls the fans.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -216,6 +220,10 @@ struct FanCurveEditor: View {
 
 // MARK: - Graph
 
+private final class PointerLocation {
+    var location: CGPoint?
+}
+
 private struct FanCurveGraph: View {
     let points: [CurvePoint]
     let interpolation: FanCurve.Interpolation
@@ -229,6 +237,9 @@ private struct FanCurveGraph: View {
     let onDelete: (UUID) -> Void
 
     @GestureState private var activeDragID: UUID? = nil
+    /// Where the pointer last was, for adding a point from the context menu. A plain
+    /// reference, so that moving the pointer does not redraw the graph.
+    @State private var pointer = PointerLocation()
     @FocusState private var isFocused: Bool
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -261,6 +272,18 @@ private struct FanCurveGraph: View {
                             selection = nil
                         })
                     )
+                    .onContinuousHover(coordinateSpace: .named("fanCurve")) { phase in
+                        if case .active(let location) = phase { pointer.location = location }
+                    }
+                    .contextMenu {
+                        Button("Add stage here") {
+                            isFocused = true
+                            // The pointer left the graph for the menu, so this is where it was opened.
+                            guard let location = pointer.location, plot.contains(location) else { return NSSound.beep() }
+                            onInsert(temperature(at: location.x, plot), speed(at: location.y, plot))
+                        }
+                        .disabled(points.count >= FanCurve.pointCount.upperBound)
+                    }
                 ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
                     handle(point, index: index, plot: plot)
                 }

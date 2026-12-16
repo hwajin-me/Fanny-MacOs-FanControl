@@ -23,7 +23,14 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 ## What’s new in [2.3.4](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.4)
 
-- Fixed fans that could stop when Fan Control took them over from macOS. On Apple Silicon, macOS can reclaim a fan a fraction of a second after it switches to Manual. The helper now detects this and takes the fan back. After updating, authorize fan adjustments once more because the helper changed.
+- Fans no longer stop when you take manual control while a profile runs. Fan Control used to return the fans to macOS first, which stopped them for about 12 seconds. It now hands them over directly.
+- On Apple Silicon, macOS can take a fan back for several seconds after Fan Control takes over. Fan Control now sends the command again at the first automatic reading in that window.
+- If a command fails for one fan, only that fan returns to macOS. The others keep their manual speeds.
+- Right-click the fan curve to add a point where you clicked. A beep tells you when a point does not fit.
+- A new app icon in the style of macOS Tahoe.
+- Reliability: settings from iCloud without profiles are ignored, a sudden rise to 95 °C is accepted at once, signed sensor values decode correctly, and quitting releases the fans even when a helper command hangs.
+- Efficiency: power state is read every 10 seconds instead of with every sensor reading, and the history chart reads only the selected time range.
+- After updating, authorize fan adjustments once more because the helper changed.
 
 ### Crash fix in [2.3.3](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.3)
 

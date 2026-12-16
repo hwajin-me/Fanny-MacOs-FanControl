@@ -10,7 +10,7 @@ final class HelperClient: @unchecked Sendable {
 
     /// Raise the number at the end when `Helper` or `Core/SMC.swift` changes how fans are
     /// controlled. The app then asks for authorization again; other updates keep it.
-    static let path = "\(directory)/\(name).2"
+    static let path = "\(directory)/\(name).3"
     private static let directory = "/Library/PrivilegedHelperTools"
     private static let name = "com.pair.FanControl.smc-helper"
 
@@ -138,8 +138,17 @@ final class HelperClient: @unchecked Sendable {
         let done = DispatchSemaphore(value: 0)
         let deadline = Date().addingTimeInterval(timeout)
         lock.lock()
-        if let running, running.isRunning { running.terminate() }
+        let active = running
         lock.unlock()
+        if let active, active.isRunning {
+            active.terminate()
+            // A command blocked in the SMC may ignore SIGTERM, and the reset waits behind
+            // it. Leave the reset most of the deadline.
+            let pid = active.processIdentifier
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+                if active.isRunning { kill(pid, SIGKILL) }
+            }
+        }
         var success = false
         enqueue(Command(arguments: ["reset"], deadline: deadline) {
             success = $0

@@ -102,7 +102,8 @@
 "Delete the profile “%@”?" = "Profil „%@“ löschen?";
 "Dot" = "Punkt";
 "Dot in circle" = "Punkt im Kreis";
-"Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans." = "Ziehe Punkte, um die Kurve zu formen. Doppelklicke in das Diagramm, um einen Punkt hinzuzufügen; drücke Entf, um den ausgewählten zu entfernen. Unterhalb des ersten Punkts steuert macOS die Lüfter.";
+"Drag points to shape the curve. Double-click or right-click the graph to add a point; press Delete or right-click a point to remove it. Below the first point, macOS controls the fans." = "Ziehe Punkte, um die Kurve zu formen. Doppelklicke oder klicke mit der rechten Maustaste in das Diagramm, um einen Punkt hinzuzufügen; drücke Entf oder klicke mit der rechten Maustaste auf einen Punkt, um ihn zu entfernen. Unterhalb des ersten Punkts steuert macOS die Lüfter.";
+"Add stage here" = "Stufe hier hinzufügen";
 "Drag to reorder" = "Zum Neuordnen ziehen";
 "Duplicate" = "Duplizieren";
 "Enable profile" = "Profil aktivieren";

@@ -30,6 +30,23 @@ func getStatus() {
     }
 }
 
+/// Returns a fan that could not be set to automatic control. Other fans that the user
+/// set to manual keep their mode; only when none is left does macOS get back control
+/// completely, which also releases Ftst on Apple Silicon.
+func rollBack(_ fanId: Int, smc: SMC) {
+    let count = SystemStatusReader.count(smc.getValue("FNum")) ?? 0
+    // Older Intel Macs report forced fans only through the FS! mask.
+    let mask = smc.getValue("FS! ")
+    let othersForced = (0..<count).contains {
+        $0 != fanId && SystemStatusReader.fanMode(index: $0, mode: smc.getValue(smc.fanModeKey($0)), forcedMask: mask) == 1
+    }
+    if othersForced {
+        _ = smc.setFanMode(fanId, mode: .automatic)
+    } else {
+        _ = smc.resetFanControl()
+    }
+}
+
 func setFan(fanId: Int, mode: Int, speed: Int?) {
     let smc = SMC.shared
     
@@ -55,7 +72,7 @@ func setFan(fanId: Int, mode: Int, speed: Int?) {
         // 1. Set mode to forced
         let modeSuccess = smc.setFanMode(fanId, mode: .forced)
         guard modeSuccess else {
-            _ = smc.resetFanControl()
+            rollBack(fanId, smc: smc)
             print("ERROR: Failed to set Fan \(fanId) mode to Manual")
             exit(1)
         }
@@ -66,7 +83,7 @@ func setFan(fanId: Int, mode: Int, speed: Int?) {
         if speedSuccess {
             print("SUCCESS: Fan \(fanId) set to Manual (\(targetSpeed) RPM)")
         } else {
-            _ = smc.resetFanControl()
+            rollBack(fanId, smc: smc)
             print("ERROR: Failed to set Fan \(fanId) speed to \(targetSpeed) RPM")
             exit(1)
         }

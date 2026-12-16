@@ -190,6 +190,13 @@ struct TemperatureSanitizer {
 
         // Reads are one to three seconds apart. Abrupt values are almost always a bad SMC
         // key or a transient decoding failure, not a real silicon-temperature change.
+        // A protection-level rise is accepted at once: a wrong reading only costs a
+        // short burst of cooling, a delayed real one an extra interval near the limit.
+        if let previous, candidate > previous,
+           candidate >= RuleEvaluator.fixedSpeedProtectionTemperature {
+            rejectedReadings[sensor] = nil
+            return candidate
+        }
         if let previous,
            abs(candidate - previous) > maximumTemperatureStep(for: sensor) {
             // A second, similar reading confirms the jump. Otherwise a sudden load could

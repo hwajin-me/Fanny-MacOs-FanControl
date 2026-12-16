@@ -102,7 +102,8 @@
 "Delete the profile “%@”?" = "Delete the profile “%@”?";
 "Dot" = "Dot";
 "Dot in circle" = "Dot in circle";
-"Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans." = "Drag points to shape the curve. Double-click the graph to add a point; press Delete to remove the selected one. Below the first point, macOS controls the fans.";
+"Drag points to shape the curve. Double-click or right-click the graph to add a point; press Delete or right-click a point to remove it. Below the first point, macOS controls the fans." = "Drag points to shape the curve. Double-click or right-click the graph to add a point; press Delete or right-click a point to remove it. Below the first point, macOS controls the fans.";
+"Add stage here" = "Add Stage Here";
 "Drag to reorder" = "Drag to reorder";
 "Duplicate" = "Duplicate";
 "Enable profile" = "Enable profile";

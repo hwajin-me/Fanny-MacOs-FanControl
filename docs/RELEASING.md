@@ -7,6 +7,10 @@ scripts/release.sh 2.1.0 --dry-run   # build and notarize only
 scripts/release.sh 2.1.0             # also commit, tag, push and publish
 ```
 
+The shared FanControl scheme archives the app and embedded helper to `.build/products/FanControl.xcarchive`. The script signs the exported copy before notarization. Use the packaged DMG for distribution.
+
+`Config/Version.xcconfig` sets MARKETING_VERSION and CURRENT_PROJECT_VERSION for both configurations. The release command overrides the version with its argument and increments the build number once. It records both values after validation and before pushing. A dry run leaves the file unchanged. The Homebrew cask tracks the published release separately.
+
 The script uses the notary profile `open-caffeine-notary` from the keychain. Set `NOTARY_PROFILE` to use another one, or create one with `xcrun notarytool store-credentials NAME`.
 
 ## How users get updates

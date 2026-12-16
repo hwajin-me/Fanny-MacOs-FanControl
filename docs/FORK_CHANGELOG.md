@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.11
+
+- The shared Xcode project now builds the app and its helper, runs five test suites, and produces the universal release archive. Release checks verify the version, icons, translations and both CPU architectures before publication.
+
 ## 2.3.10
 
 - The fans no longer stop when the GPU sensor that a rule follows goes quiet, which Apple Silicon does with an idle GPU. Another rule that still asks for a speed takes over while the CPU sensor works; otherwise the fans go back to macOS as before.

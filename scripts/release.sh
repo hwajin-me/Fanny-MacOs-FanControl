@@ -24,7 +24,22 @@ if [[ ${2:-} != --dry-run ]]; then
 fi
 
 scripts/test.sh
-VERSION="$version" REQUIRE_DMG=1 ./build.sh
+config=Config/Version.xcconfig
+current=$(awk '$1 == "CURRENT_PROJECT_VERSION" {print $3}' "$config")
+[[ $current =~ ^[0-9]+$ ]] || fail 'Invalid Xcode build number.'
+build=$((current + 1))
+VERSION="$version" BUILD_NUMBER="$build" REQUIRE_DMG=1 ./build.sh
+
+contents="Fan Control.app/Contents"
+[[ $(plutil -extract CFBundleShortVersionString raw "$contents/Info.plist") == "$version" ]] || fail 'Unexpected app version.'
+[[ $(plutil -extract CFBundleVersion raw "$contents/Info.plist") == "$build" ]] || fail 'Unexpected build number.'
+[[ -s "$contents/Resources/AppIcon.icns" ]] || fail 'Missing app icon.'
+for language in en fr de es ko zh-Hans; do
+    [[ -s "$contents/Resources/$language.lproj/Localizable.strings" ]] || fail "Missing localization: $language"
+done
+for executable in FanControl smc-helper; do
+    lipo "$contents/MacOS/$executable" -verify_arch arm64 x86_64
+done
 
 codesign --verify --deep --strict 'Fan Control.app'
 xcrun stapler validate 'Fan Control.app'
@@ -37,7 +52,7 @@ if [[ ${2:-} == --dry-run ]]; then
     exit 0
 fi
 
-sed -i '' -E "s/^VERSION_DEFAULT=.*/VERSION_DEFAULT=\"$version\"/" build.sh
-git diff --quiet || git commit -am "Release $version"
+sed -i '' -E "s/^MARKETING_VERSION = .*/MARKETING_VERSION = $version/; s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = $build/" "$config"
+git commit -m "Release $version" -- "$config"
 git_github push --atomic "https://github.com/$repository.git" main "HEAD:refs/tags/v$version"
 gh release create "v$version" Fan.Control.dmg --repo "$repository" --title "v$version" --generate-notes --verify-tag

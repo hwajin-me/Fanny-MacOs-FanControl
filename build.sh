@@ -3,10 +3,7 @@
 # Exit immediately if any command fails.
 set -euo pipefail
 
-# Set by scripts/release.sh.
-VERSION_DEFAULT="2.3.10"
-VERSION="${VERSION:-$VERSION_DEFAULT}"
-BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
+cd "$(dirname "$0")"
 APP_NAME="Fan Control"
 APP_EXECUTABLE="FanControl"
 HELPER_EXECUTABLE="smc-helper"
@@ -32,163 +29,26 @@ notarize() {
 APP_DIR="${APP_NAME}.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
-RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-BUILD_DIR="${BUILD_DIR:-.build}"
-PRODUCTS_DIR="$BUILD_DIR/products"
-MODULE_CACHE_DIR="${MODULE_CACHE_DIR:-$BUILD_DIR/module-cache}"
-
-MACOS_DEPLOYMENT_TARGET="${MACOS_DEPLOYMENT_TARGET:-13.0}"
-ARCHS="${ARCHS:-arm64 x86_64}"
-SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
-
-HELPER_SOURCES=(
-    Core/SMC.swift
-    Core/SystemStatus.swift
-    Helper/main.swift
-)
-
-APP_SOURCES=(
-    Core/*.swift
-    Models/*.swift
-    ViewModels/*.swift
-    Views/*.swift
-    App/*.swift
-)
-
-export MACOSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
-export CLANG_MODULE_CACHE_PATH="$MODULE_CACHE_DIR"
-
-create_universal_binary() {
-    local output="$1"
-    shift
-
-    if [ "$#" -eq 1 ]; then
-        cp "$1" "$output"
-    else
-        lipo -create "$@" -output "$output"
-    fi
-
-    chmod +x "$output"
-}
-
-echo "=== Building Fan Control App Bundle ==="
-echo "Deployment target: macOS $MACOS_DEPLOYMENT_TARGET"
-echo "Architectures: $ARCHS"
-
-rm -rf "$APP_DIR" "$PRODUCTS_DIR"
-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$PRODUCTS_DIR" "$MODULE_CACHE_DIR"
-
-app_slices=()
-helper_slices=()
-
-for arch in $ARCHS; do
-    target="${arch}-apple-macosx${MACOS_DEPLOYMENT_TARGET}"
-    arch_dir="$PRODUCTS_DIR/$arch"
-    helper_output="$arch_dir/$HELPER_EXECUTABLE"
-    app_output="$arch_dir/$APP_EXECUTABLE"
-
-    mkdir -p "$arch_dir"
-
-    echo "Compiling $HELPER_EXECUTABLE for $arch..."
-    swiftc \
-        -target "$target" \
-        -sdk "$SDK_PATH" \
-        -o "$helper_output" \
-        "${HELPER_SOURCES[@]}"
-
-    echo "Compiling $APP_EXECUTABLE for $arch..."
-    swiftc \
-        -O -parse-as-library \
-        -target "$target" \
-        -sdk "$SDK_PATH" \
-        -o "$app_output" \
-        -framework Cocoa \
-        -framework SwiftUI \
-        -framework IOKit \
-        "${APP_SOURCES[@]}"
-
-    helper_slices+=("$helper_output")
-    app_slices+=("$app_output")
-done
-
-echo "Creating app bundle binaries..."
-create_universal_binary "$MACOS_DIR/$HELPER_EXECUTABLE" "${helper_slices[@]}"
-create_universal_binary "$MACOS_DIR/$APP_EXECUTABLE" "${app_slices[@]}"
-
-echo "Writing Info.plist..."
-cat <<EOF > "$CONTENTS_DIR/Info.plist"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key>
-    <string>$APP_EXECUTABLE</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.pair.FanControl</string>
-    <key>NSLocationUsageDescription</key>
-    <string>Match fan profiles to your Wi-Fi network or a saved location.</string>
-    <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Match fan profiles to your Wi-Fi network or a saved location.</string>
-    <key>CFBundleName</key>
-    <string>$APP_NAME</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>$VERSION</string>
-    <key>CFBundleVersion</key>
-    <string>$BUILD_NUMBER</string>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleLocalizations</key>
-    <array>
-        <string>en</string>
-        <string>fr</string>
-        <string>de</string>
-        <string>es</string>
-        <string>ko</string>
-        <string>zh-Hans</string>
-    </array>
-    <key>LSMinimumSystemVersion</key>
-    <string>$MACOS_DEPLOYMENT_TARGET</string>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>CFBundleIconName</key>
-    <string>AppIcon</string>
-</dict>
-</plist>
-EOF
-
-# The layered icon follows the light, dark, tinted and clear styles of macOS. Compiling it
-# needs Xcode 26; the command line tools alone can only use the flat picture.
-if xcrun actool AppIcon.icon --compile "$RESOURCES_DIR" --app-icon AppIcon --platform macosx \
-    --minimum-deployment-target "$MACOS_DEPLOYMENT_TARGET" \
-    --output-partial-info-plist "$PRODUCTS_DIR/icon.plist" > /dev/null 2>&1 \
-    && [[ -f $RESOURCES_DIR/Assets.car && -f $RESOURCES_DIR/AppIcon.icns ]]; then
-    echo "Compiled the application icon."
-elif [[ ${REQUIRE_DMG:-} == 1 ]]; then
-    echo "Error: a release needs Xcode 26 to compile AppIcon.icon." >&2
-    exit 1
-elif [ -f "app_icon.png" ]; then
-    echo "Copying application icon..."
-    iconset_dir="$PRODUCTS_DIR/AppIcon.iconset"
-    mkdir -p "$iconset_dir"
-    for size in 16 32 128 256 512; do
-        sips -z "$size" "$size" app_icon.png --out "$iconset_dir/icon_${size}x${size}.png" >/dev/null
-        sips -z "$((size * 2))" "$((size * 2))" app_icon.png --out "$iconset_dir/icon_${size}x${size}@2x.png" >/dev/null
-    done
-    iconutil -c icns "$iconset_dir" -o "$RESOURCES_DIR/AppIcon.icns"
-else
-    echo "Warning: app_icon.png not found. App bundle will use the default generic icon."
+PRODUCTS_DIR="${BUILD_DIR:-.build}/products"
+ARCHIVE="$PRODUCTS_DIR/FanControl.xcarchive"
+mkdir -p "$PRODUCTS_DIR"
+settings=("ARCHS=${ARCHS:-arm64 x86_64}" ONLY_ACTIVE_ARCH=NO)
+if [[ -n ${VERSION:-} ]]; then settings+=("MARKETING_VERSION=$VERSION"); fi
+if [[ -n ${BUILD_NUMBER:-} ]]; then settings+=("CURRENT_PROJECT_VERSION=$BUILD_NUMBER"); fi
+if [[ -n ${MACOS_DEPLOYMENT_TARGET:-} ]]; then
+    settings+=("MACOSX_DEPLOYMENT_TARGET=$MACOS_DEPLOYMENT_TARGET")
 fi
 
-if [ -d "Localization" ]; then
-    echo "Copying localizations..."
-    for localization_dir in Localization/*.lproj; do
-        [ -d "$localization_dir" ] || continue
-        cp -R "$localization_dir" "$RESOURCES_DIR/"
-    done
-fi
+# Archive with local signing. Apply the distribution identity only to the exported copy.
+xcodebuild -project FanControl.xcodeproj -scheme FanControl -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath .build/Xcode \
+    -archivePath "$ARCHIVE" "${settings[@]}" archive
+product="$ARCHIVE/Products/Applications/$APP_DIR"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$product/Contents/Info.plist")"
+test -x "$product/Contents/MacOS/$HELPER_EXECUTABLE"
+rm -rf "$APP_DIR"
+ditto "$product" "$APP_DIR"
 
 echo "$APP_EXECUTABLE architectures: $(lipo -archs "$MACOS_DIR/$APP_EXECUTABLE")"
 echo "$HELPER_EXECUTABLE architectures: $(lipo -archs "$MACOS_DIR/$HELPER_EXECUTABLE")"

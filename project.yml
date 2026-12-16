@@ -1,0 +1,101 @@
+name: FanControl
+options:
+  deploymentTarget:
+    macOS: "13.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  CODE_SIGN_IDENTITY: "-"
+  ENABLE_HARDENED_RUNTIME: YES
+configFiles:
+  Debug: Config/Version.xcconfig
+  Release: Config/Version.xcconfig
+fileGroups: [Config, scripts, build.sh, README.md, docs, project.yml]
+targetTemplates:
+  Command:
+    type: tool
+    platform: macOS
+    settings:
+      SKIP_INSTALL: YES
+targets:
+  smc-helper:
+    templates: [Command]
+    sources: [Helper, Core/SMC.swift, Core/SystemStatus.swift]
+  FanControl:
+    type: application
+    platform: macOS
+    sources: [App, Core, Models, ViewModels, Views, Localization, AppIcon.icon]
+    settings:
+      PRODUCT_NAME: Fan Control
+      EXECUTABLE_NAME: FanControl
+      PRODUCT_MODULE_NAME: FanControl
+      PRODUCT_BUNDLE_IDENTIFIER: com.pair.FanControl
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, fr, de, es, ko, zh-Hans]
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSLocationUsageDescription: Match fan profiles to your Wi-Fi network or a saved location.
+        NSLocationWhenInUseUsageDescription: Match fan profiles to your Wi-Fi network or a saved location.
+    dependencies:
+      - target: smc-helper
+        embed: true
+        copy:
+          destination: executables
+    scheme:
+      testTargets: [FanControlTests]
+      gatherCoverageData: true
+  thermal-load:
+    templates: [Command]
+    sources: [tools/thermal-load/main.swift]
+    scheme: {}
+  menu-tests:
+    templates: [Command]
+    settings:
+      OTHER_SWIFT_FLAGS: "$(inherited) -parse-as-library"
+    sources:
+      - tools/menu-tests
+      - Core
+      - Models
+      - ViewModels
+      - Views
+      - path: App
+        excludes: [FanControlApp.swift, Info.plist]
+  rule-tests:
+    templates: [Command]
+    sources: [tools/rule-tests/main.swift, Models/TriggerRule.swift, Models/FanProfile.swift, Core/PowerConditions.swift, Core/ThermalController.swift]
+  sync-tests:
+    templates: [Command]
+    sources: [tools/sync-tests/main.swift, Core/SettingsSnapshot.swift, Models/TriggerRule.swift, Models/FanProfile.swift, Core/PowerConditions.swift]
+  update-tests:
+    templates: [Command]
+    sources: [tools/update-tests/main.swift, Core/AppUpdate.swift]
+  status-tests:
+    templates: [Command]
+    sources: [tools/status-tests/main.swift, Core/SMC.swift, Core/SystemStatus.swift, Models/TempHistoryStore.swift, Models/TempRecord.swift, Models/TriggerRule.swift]
+  FanControlTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.pair.FanControlTests
+      GENERATE_INFOPLIST_FILE: YES
+      ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - target: rule-tests
+        link: false
+        embed: false
+      - target: sync-tests
+        link: false
+        embed: false
+      - target: update-tests
+        link: false
+        embed: false
+      - target: status-tests
+        link: false
+        embed: false
+      - target: menu-tests
+        link: false
+        embed: false

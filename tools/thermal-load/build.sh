@@ -1,9 +1,6 @@
 #!/bin/zsh
 set -euo pipefail
-
-module_cache=".build/module-cache"
-mkdir -p "$module_cache"
-export CLANG_MODULE_CACHE_PATH="$module_cache"
-
-xcrun swiftc -O -framework Metal main.swift -o thermal-load
-echo "Built ./thermal-load"
+cd "$(dirname "$0")/../.."
+xcodebuild -project FanControl.xcodeproj -scheme thermal-load -configuration Release \
+    -derivedDataPath .build/Xcode build
+ditto .build/Xcode/Build/Products/Release/thermal-load tools/thermal-load/thermal-load

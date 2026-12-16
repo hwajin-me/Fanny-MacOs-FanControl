@@ -186,7 +186,11 @@ The shared settings file in iCloud Drive is separate from the local installation
 
 ## Build and test
 
-Install Xcode or the Xcode Command Line Tools, then run these commands from a checkout.
+Open `FanControl.xcodeproj` in Xcode 26 or later. Select **FanControl** and **My Mac**. Use ⌘R to run, ⌘U to test, or Product → Archive for a Release build. The app embeds `smc-helper` automatically. The separate `thermal-load` scheme builds the optional load generator.
+
+Edit `Config/Version.xcconfig` for the app version and build number. For target or file membership changes, edit `project.yml`, run `xcodegen generate`, and commit the generated project and plist together. Normal builds use the checked-in project directly.
+
+The command line and CI use the same project. With full Xcode selected, run
 
 ```sh
 scripts/test.sh
@@ -194,7 +198,7 @@ scripts/test.sh
 open "Fan Control.app"
 ```
 
-The tests cover rules and profiles, sync, updates, sensor and fan status, power-aware polling, and menu layout. After the checks, run `.build/tests/menu-tests --benchmark` to compare cold and cached label formatting with synthetic readings.
+The tests cover rules and profiles, sync, updates, sensor and fan status, power-aware polling, and menu layout. After the checks, run `.build/Xcode/Build/Products/Debug/menu-tests --benchmark` to compare cold and cached label formatting with synthetic readings.
 
 The build produces a universal app and helper targeting macOS 13, plus a DMG or a fallback ZIP. It uses a Developer ID certificate when available and otherwise signs ad hoc. For a local Apple silicon build with ad hoc signing, run `ARCHS=arm64 SIGNING_IDENTITY=- ./build.sh`.
 

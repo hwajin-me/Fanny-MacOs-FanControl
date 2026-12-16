@@ -6,6 +6,11 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.12
+
+- Linked fan sliders now clamp extreme inputs before rounding to a whole percent. Eight new Xcode tests cover speed requests, delayed readings and command failures.
+
+
 ## 2.3.11
 
 - The shared Xcode project now builds the app and its helper, runs five test suites, and produces the universal release archive. Release checks verify the version, icons, translations and both CPU architectures before publication.

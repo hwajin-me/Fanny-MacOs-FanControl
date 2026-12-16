@@ -644,14 +644,12 @@ class FanViewModel: ObservableObject {
     }
 
     func changeFanSpeed(fanId: Int, fraction: Double) {
-        guard fraction.isFinite, isAuthorized, live.fans.contains(where: { $0.id == fanId }) else { return }
-        let linked = linkedFans
-        // Match the whole percent displayed beside the slider on every fan.
-        let requested = linked ? (fraction * 100).rounded() / 100 : fraction
-        performUserAction(keepsManual: linked || live.fans.count == 1) { [weak self] in
+        guard let request = FanSpeedRequest(fanID: fanId, fraction: fraction, linked: linkedFans,
+                                            authorized: isAuthorized, fans: live.fans) else { return }
+        performUserAction(keepsManual: request.keepsManual) { [weak self] in
             guard let self else { return }
-            for fan in self.live.fans where linked || fan.id == fanId {
-                self.setFanMode(fanId: fan.id, mode: 1, speed: fan.rpm(forFraction: requested))
+            request.apply(to: self.live.fans) { id, rpm in
+                self.setFanMode(fanId: id, mode: 1, speed: rpm)
             }
         }
     }

@@ -198,6 +198,8 @@ scripts/test.sh
 open "Fan Control.app"
 ```
 
+In the Xcode Test navigator, run `FanControlTests → FanSpeedTests` to check slider commands and mode feedback separately. These tests record requested RPMs with synthetic fan readings. They never start the helper or change hardware settings.
+
 The tests cover rules and profiles, sync, updates, sensor and fan status, power-aware polling, and menu layout. After the checks, run `.build/Xcode/Build/Products/Debug/menu-tests --benchmark` to compare cold and cached label formatting with synthetic readings.
 
 The build produces a universal app and helper targeting macOS 13, plus a DMG or a fallback ZIP. It uses a Developer ID certificate when available and otherwise signs ad hoc. For a local Apple silicon build with ad hoc signing, run `ARCHS=arm64 SIGNING_IDENTITY=- ./build.sh`.

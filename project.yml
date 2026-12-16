@@ -78,7 +78,7 @@ targets:
   FanControlTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Tests]
+    sources: [Tests, Models/FanSpeedRequest.swift, Models/FanModeFeedback.swift, Core/SystemStatus.swift, Core/SMC.swift]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.pair.FanControlTests
       GENERATE_INFOPLIST_FILE: YES

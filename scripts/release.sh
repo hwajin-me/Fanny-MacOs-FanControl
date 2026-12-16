@@ -38,7 +38,8 @@ for language in en fr de es ko zh-Hans; do
     [[ -s "$contents/Resources/$language.lproj/Localizable.strings" ]] || fail "Missing localization: $language"
 done
 for executable in FanControl smc-helper; do
-    lipo "$contents/MacOS/$executable" -verify_arch arm64 x86_64
+    architectures=" $(lipo -archs "$contents/MacOS/$executable") "
+    [[ $architectures == *" arm64 "* && $architectures == *" x86_64 "* ]] || fail "Incomplete universal binary: $executable"
 done
 
 codesign --verify --deep --strict 'Fan Control.app'

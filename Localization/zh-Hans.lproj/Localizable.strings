@@ -80,6 +80,7 @@
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "动画会不断唤醒处理器。在低电量模式下始终停止。";
 "Any" = "任意";
 "Apple style" = "Apple 风格";
+"Tahoe" = "Tahoe";
 "Asks GitHub once a day for a newer version." = "每天向 GitHub 查询一次是否有新版本。";
 "Automatic" = "自动";
 "Automatic chooses by conditions. Choose a profile to keep it active." = "自动模式按条件选择。选取一个配置可使其保持活跃。";

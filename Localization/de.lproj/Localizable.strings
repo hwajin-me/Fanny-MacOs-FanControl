@@ -79,6 +79,7 @@
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "Die Animation weckt den Prozessor immer wieder auf. Im Energiesparmodus ruht sie stets.";
 "Any" = "Beliebig";
 "Apple style" = "Apple-Stil";
+"Tahoe" = "Tahoe";
 "Asks GitHub once a day for a newer version." = "Fragt GitHub einmal täglich nach einer neueren Version.";
 "Automatic" = "Automatisch";
 "Automatic chooses by conditions. Choose a profile to keep it active." = "Automatisch wählt anhand der Bedingungen. Wähle ein Profil, um es aktiv zu halten.";

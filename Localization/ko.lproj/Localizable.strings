@@ -80,6 +80,7 @@
 "Animation keeps waking the processor. It always rests in Low Power Mode." = "애니메이션이 반복해서 프로세서를 깨웁니다. 저전력 모드에서는 항상 멈춥니다.";
 "Any" = "상관없음";
 "Apple style" = "Apple 스타일";
+"Tahoe" = "Tahoe";
 "Asks GitHub once a day for a newer version." = "새 버전이 있는지 하루에 한 번 GitHub에 확인합니다.";
 "Automatic" = "자동";
 "Automatic chooses by conditions. Choose a profile to keep it active." = "자동은 조건에 따라 선택합니다. 프로필을 선택하면 계속 활성 상태로 유지됩니다.";

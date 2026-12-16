@@ -8,6 +8,8 @@ enum FanStyle: String, CaseIterable, Identifiable {
     case angular
     /// Many thin, curved blades around a large hub, as in a MacBook.
     case apple
+    /// Seven swept blades inside a thin shroud, like the app icon of macOS Tahoe.
+    case tahoe
 
     var id: String { rawValue }
 
@@ -17,11 +19,22 @@ enum FanStyle: String, CaseIterable, Identifiable {
         case .round: return 5
         case .angular: return small ? 5 : 6
         case .apple: return small ? 11 : 29
+        case .tahoe: return 7
         }
     }
 
-    /// Hub radius relative to the fan radius.
-    var hubRatio: CGFloat { self == .apple ? 0.36 : 0.17 }
+    /// Hub radius relative to the radius of the blades.
+    var hubRatio: CGFloat {
+        switch self {
+        case .apple: return 0.36
+        case .tahoe: return 0.27
+        case .round, .angular: return 0.17
+        }
+    }
+
+    /// Drawn with a ring around the blades, whose radius is then `bladeScale` of the fan's.
+    var hasShroud: Bool { self == .tahoe }
+    var bladeScale: CGFloat { hasShroud ? 0.74 : 1 }
 }
 
 enum FanArtwork {
@@ -65,6 +78,22 @@ enum FanArtwork {
                 path.addQuadCurve(to: point(0.98, sweep), control: point(0.78, sweep * 0.18))
                 path.addLine(to: point(0.98, sweep + 0.42))
                 path.addQuadCurve(to: point(0.43, 0.56), control: point(0.78, sweep * 0.18 + 0.56))
+                path.closeSubpath()
+            case .tahoe:
+                // The outline of tools/icon/make.py, a little wider for small sizes: a narrow
+                // root, a broad rounded tip and a sweep of 34°, sampled to stay smooth.
+                let sweep = 0.593 / pitch, width = 0.30 / pitch
+                let samples = 24
+                var leading: [CGPoint] = [], trailing: [CGPoint] = []
+                for step in 0...samples {
+                    let t = CGFloat(step) / CGFloat(samples)
+                    let distance = 0.24 + 0.76 * t
+                    let centerline = sweep * pow(t, 1.25)
+                    let half = width * (0.62 + 0.38 * t) * sqrt(max(0, 1 - pow(t, 4)))
+                    leading.append(point(distance, centerline + half))
+                    trailing.append(point(distance, centerline - half * 0.82))
+                }
+                path.addLines(between: leading + trailing.reversed())
                 path.closeSubpath()
             }
         }

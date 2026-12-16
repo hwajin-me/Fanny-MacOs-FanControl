@@ -6,6 +6,10 @@ leornt/fix/autostart`). It is written for maintainers reviewing a future pull
 request, not as a replacement for the main README.
 
 
+## 2.3.6
+
+- A new Tahoe fan style for the menu bar: swept blades turn inside a still ring, like the app icon. Choose it under **Menu Bar** › **Menu bar fan style**.
+
 ## 2.3.5
 
 - Switching the last manual fan to Auto now hands control back to macOS completely. On Apple Silicon Macs that unlock fan control through Ftst, macOS could otherwise not take the fans back.

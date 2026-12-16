@@ -8,6 +8,7 @@ extension FanStyle {
         case .round: return L10n.text("Round")
         case .angular: return L10n.text("Angular")
         case .apple: return L10n.text("Apple style")
+        case .tahoe: return L10n.text("Tahoe")
         }
     }
 }
@@ -351,15 +352,25 @@ enum MenuBarIconRenderer {
             case .fan:
                 let count = style.bladeCount(small: true)
                 let pitch = 2 * CGFloat.pi / CGFloat(count)
+                let radius = 8.5 * style.bladeScale
                 context.addPath(FanArtwork.blades(
                     style: style,
                     center: center,
-                    radius: 8.5,
+                    radius: radius,
                     count: count,
                     rotation: .pi / 2 - pitch * CGFloat(frame) / CGFloat(spinFrameCount)
                 ))
-                context.addPath(FanArtwork.circle(center: center, radius: 8.5 * style.hubRatio))
+                // Filled apart: blades and hub wind in opposite directions, and one fill
+                // would cut holes where they overlap.
                 context.fillPath()
+                context.addPath(FanArtwork.circle(center: center, radius: radius * style.hubRatio))
+                context.fillPath()
+                if style.hasShroud {
+                    // The shroud stands still while the blades turn.
+                    context.setLineWidth(1.15)
+                    context.addPath(FanArtwork.circle(center: center, radius: 8.5 - 0.65))
+                    context.strokePath()
+                }
             case .ring:
                 context.setLineWidth(3)
                 context.setLineCap(.round)

@@ -21,7 +21,11 @@ You can monitor temperatures and fan speeds without administrator access. To cha
 
 **To return control to macOS**, choose **Reset All to Auto** in the toolbar or menu bar. Closing the window leaves Fan Control running. Quitting asks the helper to release the fans, including any you set manually. If that fails, the app offers to cancel quitting so you can retry.
 
-## What’s new in [2.3.5](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.5)
+## What’s new in [2.3.6](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.6)
+
+- A new Tahoe fan style for the menu bar: swept blades turn inside a still ring, like the app icon. Choose it under **Menu Bar** › **Menu bar fan style**.
+
+### Fan release in [2.3.5](https://github.com/hwajin-me/Fanny-MacOs-FanControl/releases/tag/v2.3.5)
 
 - Switching the last manual fan to Auto now hands control back to macOS completely. On Apple Silicon Macs that unlock fan control through Ftst, macOS could otherwise not take the fans back.
 - If a fan command fails, the helper returns the other fans to macOS only when it can confirm that none of them is manual.

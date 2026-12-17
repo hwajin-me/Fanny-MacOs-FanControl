@@ -30,7 +30,7 @@ import Security
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        config.httpAdditionalHeaders = ["User-Agent": "FanControl"]
+        config.httpAdditionalHeaders = ["User-Agent": "Fanner"]
         return URLSession(configuration: config)
     }()
 
@@ -43,7 +43,7 @@ import Security
         if Date().timeIntervalSince(UserDefaults.standard.object(forKey: lastCheckKey) as? Date ?? .distantPast) > 24 * 60 * 60 {
             Task { await check() }
         }
-        let activity = NSBackgroundActivityScheduler(identifier: "com.pair.FanControl.update-check")
+        let activity = NSBackgroundActivityScheduler(identifier: "us.myong.Fanner.update-check")
         activity.interval = 24 * 60 * 60
         activity.repeats = true
         activity.schedule { completion in
@@ -63,7 +63,7 @@ import Security
         state = .checking
         do {
             var request = URLRequest(url: AppUpdate.latestReleaseURL)
-            request.setValue("FanControl", forHTTPHeaderField: "User-Agent")
+            request.setValue("Fanner", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await session.data(for: request)
             guard let response = response as? HTTPURLResponse else { throw UpdateFailure.invalidResponse }
             if response.statusCode == 404 {
@@ -108,14 +108,14 @@ import Security
         state = .downloading
         let fm = FileManager.default
         let temporary = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let staging = parent.appendingPathComponent(".FanControl-update-\(UUID().uuidString)", isDirectory: true)
+        let staging = parent.appendingPathComponent(".Fanner-update-\(UUID().uuidString)", isDirectory: true)
         let mount = temporary.appendingPathComponent("mount", isDirectory: true)
         var mounted = false
         do {
             try fm.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             try fm.createDirectory(at: mount, withIntermediateDirectories: false)
             var request = URLRequest(url: asset.downloadURL)
-            request.setValue("FanControl", forHTTPHeaderField: "User-Agent")
+            request.setValue("Fanner", forHTTPHeaderField: "User-Agent")
             let (download, response) = try await session.download(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
                   http.url?.scheme == "https" else { throw UpdateFailure.invalidResponse }
@@ -134,7 +134,7 @@ import Security
                 try? await Self.command("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
                 throw error
             }
-            let source = mount.appendingPathComponent("Fan Control.app", isDirectory: true)
+            let source = mount.appendingPathComponent("Fanner.app", isDirectory: true)
             guard fm.fileExists(atPath: source.path) else { throw UpdateFailure.missingApp }
             guard try source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else { throw UpdateFailure.invalidSignature }
             try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -239,7 +239,7 @@ private enum UpdateFailure: LocalizedError {
         case .invalidResponse: return L10n.text("The update server returned an invalid response.")
         case .invalidDigest: return L10n.text("The update has an invalid checksum.")
         case .digestMismatch: return L10n.text("The update checksum did not match.")
-        case .missingApp: return L10n.text("The disk image does not contain Fan Control.app.")
+        case .missingApp: return L10n.text("The disk image does not contain Fanner.app.")
         case .oldVersion: return L10n.text("The downloaded app is not newer than this version.")
         case .invalidSignature: return L10n.text("The update signature does not match this app.")
         case .diskImage: return L10n.text("The update disk image could not be mounted or ejected.")

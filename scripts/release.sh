@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-repository=hwajin-me/Fanny-MacOs-FanControl
+repository=hwajin-me/fanner
 version="${1:-}"
 export NOTARY_PROFILE="${NOTARY_PROFILE:-open-caffeine-notary}"
 
@@ -28,32 +28,26 @@ config=Config/Version.xcconfig
 current=$(awk '$1 == "CURRENT_PROJECT_VERSION" {print $3}' "$config")
 [[ $current =~ ^[0-9]+$ ]] || fail 'Invalid Xcode build number.'
 build=$((current + 1))
-VERSION="$version" BUILD_NUMBER="$build" REQUIRE_DMG=1 ./build.sh
+VERSION="$version" BUILD_NUMBER="$build" scripts/notarize.sh
 
-contents="Fan Control.app/Contents"
+contents="Fanner.app/Contents"
 [[ $(plutil -extract CFBundleShortVersionString raw "$contents/Info.plist") == "$version" ]] || fail 'Unexpected app version.'
 [[ $(plutil -extract CFBundleVersion raw "$contents/Info.plist") == "$build" ]] || fail 'Unexpected build number.'
 [[ -s "$contents/Resources/AppIcon.icns" ]] || fail 'Missing app icon.'
 for language in en fr de es ko zh-Hans; do
     [[ -s "$contents/Resources/$language.lproj/Localizable.strings" ]] || fail "Missing localization: $language"
 done
-for executable in FanControl smc-helper; do
+for executable in Fanner smc-helper; do
     architectures=" $(lipo -archs "$contents/MacOS/$executable") "
     [[ $architectures == *" arm64 "* && $architectures == *" x86_64 "* ]] || fail "Incomplete universal binary: $executable"
 done
 
-codesign --verify --deep --strict 'Fan Control.app'
-xcrun stapler validate 'Fan Control.app'
-xcrun stapler validate 'Fan Control.dmg'
-spctl --assess --type execute --verbose 'Fan Control.app'
-# The name that the cask and earlier releases use.
-cp 'Fan Control.dmg' Fan.Control.dmg
 if [[ ${2:-} == --dry-run ]]; then
-    echo "Fan.Control.dmg is ready. Nothing was published."
+    echo "Fanner.dmg is ready. Nothing was published."
     exit 0
 fi
 
 sed -i '' -E "s/^MARKETING_VERSION = .*/MARKETING_VERSION = $version/; s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = $build/" "$config"
 git commit -m "Release $version" -- "$config"
 git_github push --atomic "https://github.com/$repository.git" main "HEAD:refs/tags/v$version"
-gh release create "v$version" Fan.Control.dmg --repo "$repository" --title "v$version" --generate-notes --verify-tag
+gh release create "v$version" Fanner.dmg --repo "$repository" --title "v$version" --generate-notes --verify-tag

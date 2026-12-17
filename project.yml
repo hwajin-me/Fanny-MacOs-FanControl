@@ -1,4 +1,4 @@
-name: FanControl
+name: Fanner
 options:
   deploymentTarget:
     macOS: "13.0"
@@ -19,20 +19,24 @@ targetTemplates:
 targets:
   smc-helper:
     templates: [Command]
+    settings:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
     sources: [Helper, Core/SMC.swift, Core/SystemStatus.swift]
-  FanControl:
+  Fanner:
     type: application
     platform: macOS
     sources: [App, Core, Models, ViewModels, Views, Localization, AppIcon.icon]
     settings:
-      PRODUCT_NAME: Fan Control
-      EXECUTABLE_NAME: FanControl
-      PRODUCT_MODULE_NAME: FanControl
-      PRODUCT_BUNDLE_IDENTIFIER: com.pair.FanControl
+      PRODUCT_NAME: Fanner
+      EXECUTABLE_NAME: Fanner
+      PRODUCT_MODULE_NAME: Fanner
+      PRODUCT_BUNDLE_IDENTIFIER: us.myong.Fanner
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: App/Info.plist
       properties:
+        CFBundleDisplayName: Fanner
+        LSApplicationCategoryType: public.app-category.utilities
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, fr, de, es, ko, zh-Hans]
@@ -45,7 +49,7 @@ targets:
         copy:
           destination: executables
     scheme:
-      testTargets: [FanControlTests]
+      testTargets: [FannerTests]
       gatherCoverageData: true
   thermal-load:
     templates: [Command]
@@ -62,7 +66,7 @@ targets:
       - ViewModels
       - Views
       - path: App
-        excludes: [FanControlApp.swift, Info.plist]
+        excludes: [FannerApp.swift, Info.plist]
   rule-tests:
     templates: [Command]
     sources: [tools/rule-tests/main.swift, Models/TriggerRule.swift, Models/FanProfile.swift, Core/PowerConditions.swift, Core/ThermalController.swift]
@@ -75,12 +79,12 @@ targets:
   status-tests:
     templates: [Command]
     sources: [tools/status-tests/main.swift, Core/SMC.swift, Core/SystemStatus.swift, Models/TempHistoryStore.swift, Models/TempRecord.swift, Models/TriggerRule.swift]
-  FanControlTests:
+  FannerTests:
     type: bundle.unit-test
     platform: macOS
     sources: [Tests, Models/FanSpeedRequest.swift, Models/FanModeFeedback.swift, Core/SystemStatus.swift, Core/SMC.swift]
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.pair.FanControlTests
+      PRODUCT_BUNDLE_IDENTIFIER: us.myong.FannerTests
       GENERATE_INFOPLIST_FILE: YES
       ENABLE_HARDENED_RUNTIME: NO
     dependencies:

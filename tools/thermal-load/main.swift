@@ -255,4 +255,4 @@ for step in plan {
 }
 
 controller.stop()
-print("Thermal load test completed. Fan Control can now return to Auto.")
+print("Thermal load test completed. Fanner can now return to Auto.")

@@ -10,7 +10,7 @@
 "Cooling hysteresis" = "降温迟滞";
 "CPU" = "CPU";
 "Failed to compile authorization script." = "无法编译授权脚本。";
-"Fan Control" = "风扇控制";
+"Fanner" = "Fanner";
 "Fan response" = "风扇响应";
 "Fan target" = "风扇目标";
 "GPU" = "GPU";
@@ -112,8 +112,8 @@
 "Enable rule" = "启用规则";
 "Fall command rate" = "降速指令速率";
 "Fan" = "风扇";
-"Fan Control is up to date." = "“风扇控制”已是最新版本。";
-"Fan Control restarts." = "“风扇控制”将重新启动。";
+"Fanner is up to date." = "“风扇控制”已是最新版本。";
+"Fanner restarts." = "“风扇控制”将重新启动。";
 "Fan control" = "风扇控制";
 "Fan curve" = "风扇曲线";
 "Fan speed" = "风扇转速";
@@ -125,9 +125,9 @@
 "Format" = "格式";
 "From" = "起始";
 "Green" = "绿色";
-"Hides the Dock icon. Fan Control stays available in the menu bar." = "隐藏程序坞图标。“风扇控制”仍可从菜单栏使用。";
+"Hides the Dock icon. Fanner stays available in the menu bar." = "隐藏程序坞图标。“风扇控制”仍可从菜单栏使用。";
 "Keep fan speeds when quitting" = "退出时保持风扇转速";
-"Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "手动或由描述文件控制的风扇在退出后保持转速，直到 Fan Control 再次启动或 macOS 收回控制（例如重新启动后）。否则 macOS 会立即接管，风扇可能会暂停一段时间。";
+"Fans set to Manual or by a profile keep their speed after quitting, until Fanner starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "手动或由描述文件控制的风扇在退出后保持转速，直到 Fanner 再次启动或 macOS 收回控制（例如重新启动后）。否则 macOS 会立即接管，风扇可能会暂停一段时间。";
 "Highest speed wins" = "以最高转速为准";
 "Icon" = "图标";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "若未选取任何项目，会显示风扇图标，以便随时访问菜单。";
@@ -181,7 +181,7 @@
 "Teal" = "青色";
 "Temperature range" = "温度范围";
 "Temperatures" = "温度";
-"The disk image does not contain Fan Control.app." = "磁盘映像中不包含 Fan Control.app。";
+"The disk image does not contain Fanner.app." = "磁盘映像中不包含 Fanner.app。";
 "The downloaded app is not newer than this version." = "下载的 App 并不比当前版本新。";
 "The fan spins and the dot blinks faster as fan speed rises. Both rest while the fans are stopped." = "风扇转速升高时，图标旋转和圆点闪烁也会加快。风扇停止时两者均静止。";
 "The first enabled profile whose conditions are met controls the fans." = "第一个满足条件的已启用配置将控制风扇。";
@@ -215,7 +215,7 @@
 "Cancel" = "取消";
 "iCloud Drive is turned off on this Mac." = "此 Mac 已关闭 iCloud 云盘。";
 "The settings in iCloud Drive could not be read." = "无法读取 iCloud 云盘中的设置。";
-"Another Mac uses a newer version. Update Fan Control on this Mac." = "另一台 Mac 使用了更新的版本。请在此 Mac 上更新“风扇控制”。";
+"Another Mac uses a newer version. Update Fanner on this Mac." = "另一台 Mac 使用了更新的版本。请在此 Mac 上更新“风扇控制”。";
 "Quiet" = "安静";
 "Balanced" = "均衡";
 "Performance" = "性能";

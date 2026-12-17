@@ -1,5 +1,7 @@
 # Proposed upstream pull request
 
+> Historical draft for the upstream project. For current Fanner builds, see the [internal release guide](RELEASING.md).
+
 ## Title
 
 Improve Apple-silicon fan monitoring, automatic-control stability, and compact UI

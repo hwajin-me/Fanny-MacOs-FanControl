@@ -9,7 +9,7 @@
 "Cooling hysteresis" = "Cooling hysteresis";
 "CPU" = "CPU";
 "Failed to compile authorization script." = "Failed to compile authorization script.";
-"Fan Control" = "Fan Control";
+"Fanner" = "Fanner";
 "Fan response" = "Fan response";
 "Fan target" = "Fan target";
 "GPU" = "GPU";
@@ -111,8 +111,8 @@
 "Enable rule" = "Enable rule";
 "Fall command rate" = "Fall command rate";
 "Fan" = "Fan";
-"Fan Control is up to date." = "Fan Control is up to date.";
-"Fan Control restarts." = "Fan Control restarts.";
+"Fanner is up to date." = "Fanner is up to date.";
+"Fanner restarts." = "Fanner restarts.";
 "Fan control" = "Fan control";
 "Fan curve" = "Fan curve";
 "Fan speed" = "Fan speed";
@@ -124,9 +124,9 @@
 "Format" = "Format";
 "From" = "From";
 "Green" = "Green";
-"Hides the Dock icon. Fan Control stays available in the menu bar." = "Hides the Dock icon. Fan Control stays available in the menu bar.";
+"Hides the Dock icon. Fanner stays available in the menu bar." = "Hides the Dock icon. Fanner stays available in the menu bar.";
 "Keep fan speeds when quitting" = "Keep fan speeds when quitting";
-"Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while.";
+"Fans set to Manual or by a profile keep their speed after quitting, until Fanner starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "Fans set to Manual or by a profile keep their speed after quitting, until Fanner starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while.";
 "Highest speed wins" = "Highest speed wins";
 "Icon" = "Icon";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "If nothing is selected, the fan icon is shown so that the menu stays reachable.";
@@ -180,7 +180,7 @@
 "Teal" = "Teal";
 "Temperature range" = "Temperature range";
 "Temperatures" = "Temperatures";
-"The disk image does not contain Fan Control.app." = "The disk image does not contain Fan Control.app.";
+"The disk image does not contain Fanner.app." = "The disk image does not contain Fanner.app.";
 "The downloaded app is not newer than this version." = "The downloaded app is not newer than this version.";
 "The fan spins and the dot blinks faster as fan speed rises. Both rest while the fans are stopped." = "The fan spins and the dot blinks faster as fan speed rises. Both rest while the fans are stopped.";
 "The first enabled profile whose conditions are met controls the fans." = "The first enabled profile whose conditions are met controls the fans.";
@@ -214,7 +214,7 @@
 "Cancel" = "Cancel";
 "iCloud Drive is turned off on this Mac." = "iCloud Drive is turned off on this Mac.";
 "The settings in iCloud Drive could not be read." = "The settings in iCloud Drive could not be read.";
-"Another Mac uses a newer version. Update Fan Control on this Mac." = "Another Mac uses a newer version. Update Fan Control on this Mac.";
+"Another Mac uses a newer version. Update Fanner on this Mac." = "Another Mac uses a newer version. Update Fanner on this Mac.";
 "Quiet" = "Quiet";
 "Balanced" = "Balanced";
 "Performance" = "Performance";

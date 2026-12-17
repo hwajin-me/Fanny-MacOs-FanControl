@@ -12,7 +12,7 @@ final class HelperClient: @unchecked Sendable {
     /// controlled. The app then asks for authorization again; other updates keep it.
     static let path = "\(directory)/\(name).4"
     private static let directory = "/Library/PrivilegedHelperTools"
-    private static let name = "com.pair.FanControl.smc-helper"
+    private static let name = "us.myong.Fanner.smc-helper"
 
     /// Shell command, to be run as root, that installs the bundled helper. Root checks its
     /// own copy before giving it privileges, since the user can change the original.

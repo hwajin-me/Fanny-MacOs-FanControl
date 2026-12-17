@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 @main
-struct FanControlApp: App {
+struct FannerApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @StateObject private var viewModel: FanViewModel
     private let menuBar: MenuBarController

@@ -489,3 +489,89 @@ For reviewability, split a future submission into independent pull requests:
 
 Each PR should include hardware/model information, a brief manual test matrix,
 and an explicit statement that users can reset to macOS Auto at any time.
+
+---
+
+# Historical release notes
+
+These notes describe the former direct-download builds. Links and product names refer to that release history.
+
+## What’s new in [2.3.9](https://github.com/hwajin-me/fanner/releases/tag/v2.3.9)
+
+- ⌘Q and **Quit** in the Dock no longer stop fan control: they close the window and the Dock icon, and Fan Control keeps running in the menu bar. Only **Quit** in the menu bar menu, an update, logging out, restarting and shutting down quit the app.
+
+### [2.3.8](https://github.com/hwajin-me/fanner/releases/tag/v2.3.8)
+
+- **Keep fan speeds when quitting** lets fan commands that are under way finish first, so linked fans no longer end up half manual. After a failed command, or before an update whose helper needs a new authorization, the fans go back to macOS instead.
+- Turning on a profile while the fans run faster than it asks now slows them down at the configured rate instead of at once.
+- Switching profiles no longer returns the fans to macOS because a sensor of the previous profile stopped reporting.
+
+### Keep fan speeds in [2.3.7](https://github.com/hwajin-me/fanner/releases/tag/v2.3.7)
+
+- New in Settings: **Keep fan speeds when quitting**. On Apple Silicon, macOS stops the fans at moderate temperatures once it gets them back, for a minute or more. With this setting, quitting and updating leave the fans at their speed until Fan Control starts again, and it then continues with them.
+
+### Menu bar style in [2.3.6](https://github.com/hwajin-me/fanner/releases/tag/v2.3.6)
+
+- A new Tahoe fan style for the menu bar: swept blades turn inside a still ring, like the app icon. Choose it under **Menu Bar** › **Menu bar fan style**.
+
+### Fan release in [2.3.5](https://github.com/hwajin-me/fanner/releases/tag/v2.3.5)
+
+- Switching the last manual fan to Auto now hands control back to macOS completely. On Apple Silicon Macs that unlock fan control through Ftst, macOS could otherwise not take the fans back.
+- If a fan command fails, the helper returns the other fans to macOS only when it can confirm that none of them is manual.
+- After sleep, and whenever a fan changes from Auto to Manual again, Fan Control restores a manual fan that macOS took back.
+- After updating, authorize fan adjustments once more because the helper changed.
+
+### Fan handover in [2.3.4](https://github.com/hwajin-me/fanner/releases/tag/v2.3.4)
+
+- Fans no longer stop when you take manual control while a profile runs. Fan Control used to return the fans to macOS first, which stopped them for about 12 seconds. It now hands them over directly.
+- On Apple Silicon, macOS can take a fan back for several seconds after Fan Control takes over. Fan Control now sends the command again at the first automatic reading in that window.
+- If a command fails for one fan, only that fan returns to macOS. The others keep their manual speeds.
+- Right-click the fan curve to add a point where you clicked. A beep tells you when a point does not fit.
+- A new app icon in the style of macOS Tahoe.
+- Reliability: settings from iCloud without profiles are ignored, a sudden rise to 95 °C is accepted at once, signed sensor values decode correctly, and quitting releases the fans even when a helper command hangs.
+- Efficiency: power state is read every 10 seconds instead of with every sensor reading, and the history chart reads only the selected time range.
+- After updating, authorize fan adjustments once more because the helper changed.
+
+### Crash fix in [2.3.3](https://github.com/hwajin-me/fanner/releases/tag/v2.3.3)
+
+- Fixed a crash that could occur while reading temperatures when a GPU or battery sensor changed its value between two reads.
+- The menu bar fan style setting now appears only in **Menu Bar** settings. The duplicate **Appearance** section has been removed from **Settings**.
+- Fan Control now ignores out-of-range battery capacity and fan mode values instead of stopping.
+
+### Linked fans in [2.3.2](https://github.com/hwajin-me/fanner/releases/tag/v2.3.2)
+
+- **Sync All Fans Together** now matches percentages across fans with different RPM ranges. Linking existing manual targets uses the highest target percentage. Automatic fans stay automatic until you select Manual.
+- After a successful mode command, allow two seconds for the hardware to report the change. A confirmed late reading clears the warning. Command failures still appear immediately.
+- Inspect history without rebuilding the chart on every pointer movement. On macOS 15 and later, each series renders as a single plot.
+
+### Fan panel in [2.3.1](https://github.com/hwajin-me/fanner/releases/tag/v2.3.1)
+
+- Compare current RPM, mode and target speed in a single panel. Narrow windows stack the controls. The stationary ring shows actual speed relative to the fan’s maximum.
+- In Manual mode, click the target RPM to choose Min, 20%, 50%, 80% or Max. The slider remains available for fine adjustments.
+- Isolate RPM updates from the history chart and unchanged controls. In a synthetic test, 1,000 RPM changes produced zero parent dashboard notifications.
+
+### Profiles and sync in [2.3.0](https://github.com/hwajin-me/fanner/releases/tag/v2.3.0)
+
+- The dashboard adapts to fanless Macs and desktops. Temperature-only updates skip the fan panel.
+- Choose profiles by exact Wi-Fi name, distance from a saved place, or both. [Set up automatic profiles](#hardware-and-automatic-profiles).
+- [iCloud sync](#icloud-settings) now includes saved conditions, profile control, pinned profiles and app preferences. Update all Macs before editing shared settings.
+
+### Power improvements in [2.2.5](https://github.com/hwajin-me/fanner/releases/tag/v2.2.5)
+
+When Fan Control is only monitoring your Mac, it reads sensors less often on battery. The dashboard updates every two seconds on battery and every three seconds in Low Power Mode. With the window hidden, monitoring runs every six or ten seconds respectively.
+
+Active fan curves and pending control changes still use a one-second polling interval. Confirmed mode and manual target changes bypass the display rate limit. The menu bar preview follows the same battery and Low Power Mode animation settings as the menu bar icon.
+
+### Target display fix in 2.2.4
+
+The dashboard now shows the target reported by each fan as soon as it enters Manual mode. During a slider drag, it previews the value you are choosing.
+
+### Dashboard improvements in 2.2.3
+
+- The dashboard uses a stationary SF Symbol, a circular gauge and live RPM. Menu bar animation remains optional.
+- Auto and Manual show the requested choice immediately. **Changing fan mode…** stays visible until the helper finishes and the app reads the mode back. If confirmation fails, check the reported mode before retrying.
+- Long history charts draw fewer points while preserving peaks and lows. Move the pointer across the chart to inspect the original samples.
+
+### Menu bar improvements in 2.2.2
+
+A simpler four-blade icon makes Fan Control easier to spot in the Dock. The menu bar reserves space for changing RPM and temperature readings. While a menu is open, the displayed readings and icon stay in place so you can move the pointer between items. Sensor sampling and fan control continue in the background. Close the menu to see the latest readings.

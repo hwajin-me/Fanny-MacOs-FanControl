@@ -4,11 +4,15 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-APP_NAME="Fan Control"
-APP_EXECUTABLE="FanControl"
+APP_NAME="Fanner"
+APP_EXECUTABLE="Fanner"
 HELPER_EXECUTABLE="smc-helper"
 if [[ -z ${SIGNING_IDENTITY:-} ]]; then
     SIGNING_IDENTITY="$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ && !found { print $2; found=1 }')" || SIGNING_IDENTITY=""
+fi
+if [[ -n ${NOTARY_PROFILE:-} && ${SIGNING_IDENTITY:--} == - ]]; then
+    echo 'A Developer ID Application signing identity is required for notarization.' >&2
+    exit 1
 fi
 sign_args=(--force --sign "${SIGNING_IDENTITY:--}")
 if [[ ${SIGNING_IDENTITY:--} == - ]]; then
@@ -23,7 +27,12 @@ fi
 notarize() {
     local options=(--keychain-profile "$NOTARY_PROFILE" --wait)
     if [[ -n ${NOTARY_KEYCHAIN:-} ]]; then options+=(--keychain "$NOTARY_KEYCHAIN"); fi
-    xcrun notarytool submit "$1" "${options[@]}"
+    local result="$PRODUCTS_DIR/notary-$(basename "$1").plist"
+    xcrun notarytool submit "$1" "${options[@]}" --output-format plist > "$result"
+    if [[ $(plutil -extract status raw "$result") != Accepted ]]; then
+        echo "Notarization failed. See $result for the submission ID." >&2
+        return 1
+    fi
 }
 
 APP_DIR="${APP_NAME}.app"
@@ -31,7 +40,7 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 
 PRODUCTS_DIR="${BUILD_DIR:-.build}/products"
-ARCHIVE="$PRODUCTS_DIR/FanControl.xcarchive"
+ARCHIVE="$PRODUCTS_DIR/Fanner.xcarchive"
 mkdir -p "$PRODUCTS_DIR"
 settings=("ARCHS=${ARCHS:-arm64 x86_64}" ONLY_ACTIVE_ARCH=NO)
 if [[ -n ${VERSION:-} ]]; then settings+=("MARKETING_VERSION=$VERSION"); fi
@@ -41,7 +50,7 @@ if [[ -n ${MACOS_DEPLOYMENT_TARGET:-} ]]; then
 fi
 
 # Archive with local signing. Apply the distribution identity only to the exported copy.
-xcodebuild -project FanControl.xcodeproj -scheme FanControl -configuration Release \
+xcodebuild -project Fanner.xcodeproj -scheme Fanner -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath .build/Xcode \
     -archivePath "$ARCHIVE" "${settings[@]}" archive
 product="$ARCHIVE/Products/Applications/$APP_DIR"
@@ -67,6 +76,7 @@ if [[ -n ${NOTARY_PROFILE:-} ]]; then
     # The app gets its own ticket, so that a copy taken out of the DMG also opens offline.
     echo "Notarizing app..."
     ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$PRODUCTS_DIR/notarize.zip"
+    codesign --verify --deep --strict "$APP_DIR"
     notarize "$PRODUCTS_DIR/notarize.zip"
     xcrun stapler staple "$APP_DIR"
 fi
@@ -75,25 +85,25 @@ fi
 # headless environments cannot provide the device service required by hdiutil;
 # in that case, preserve the signed app in a Finder-installable ZIP instead.
 echo "Packaging to DMG..."
-rm -f "Fan Control.dmg"
-rm -f "Fan Control.zip"
+rm -f "Fanner.dmg"
+rm -f "Fanner.zip"
 rm -rf dist
 mkdir -p dist
 cp -R "$APP_DIR" dist/
 # Add a symbolic link to /Applications for easy drag-and-drop installation
 ln -s /Applications dist/Applications
 
-if hdiutil create -volname "Fan Control v$VERSION" -srcfolder dist -ov -format UDZO "Fan Control.dmg"; then
+if hdiutil create -volname "Fanner v$VERSION" -srcfolder dist -ov -format UDZO "Fanner.dmg"; then
     rm -rf dist
     echo "Codesigning DMG..."
-    codesign "${sign_args[@]}" "Fan Control.dmg"
+    codesign "${sign_args[@]}" "Fanner.dmg"
     if [[ -n ${NOTARY_PROFILE:-} ]]; then
-        notarize "Fan Control.dmg"
-        xcrun stapler staple "Fan Control.dmg"
+        notarize "Fanner.dmg"
+        xcrun stapler staple "Fanner.dmg"
     fi
-    echo "=== Build and Packaging Complete: 'Fan Control.dmg' created successfully ==="
+    echo "=== Build and Packaging Complete: 'Fanner.dmg' created successfully ==="
 else
-    rm -f "Fan Control.dmg"
+    rm -f "Fanner.dmg"
     rm -rf dist
 
     if [[ -n ${REQUIRE_DMG:-} ]]; then
@@ -101,6 +111,6 @@ else
         exit 1
     fi
     echo "Warning: DMG packaging failed; creating a ZIP fallback..."
-    ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "Fan Control.zip"
-    echo "=== Build and Packaging Complete: 'Fan Control.zip' created successfully ==="
+    ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "Fanner.zip"
+    echo "=== Build and Packaging Complete: 'Fanner.zip' created successfully ==="
 fi

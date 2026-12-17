@@ -26,7 +26,7 @@ final class CloudSync: NSObject, ObservableObject, NSFilePresenter {
     }
 
     private let defaults = UserDefaults.standard
-    private let queue = DispatchQueue(label: "FanControl.cloud", qos: .utility)
+    private let queue = DispatchQueue(label: "Fanner.cloud", qos: .utility)
     private var observers = Set<AnyCancellable>()
     private var lastLocal: SettingsSnapshot?
     private var isSyncing = false
@@ -265,7 +265,7 @@ private enum CloudSyncFailure: LocalizedError {
         switch self {
         case .unavailable: return L10n.text("iCloud Drive is turned off on this Mac.")
         case .unreadable: return L10n.text("The settings in iCloud Drive could not be read.")
-        case .newerVersion: return L10n.text("Another Mac uses a newer version. Update Fan Control on this Mac.")
+        case .newerVersion: return L10n.text("Another Mac uses a newer version. Update Fanner on this Mac.")
         }
     }
 }

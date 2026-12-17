@@ -1,6 +1,6 @@
 import XCTest
 
-final class FanControlTests: XCTestCase {
+final class FannerTests: XCTestCase {
     // Keep each standalone suite isolated, including its exit code and global state.
     private func runSuite(_ name: String) throws {
         let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()

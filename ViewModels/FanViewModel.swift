@@ -190,7 +190,7 @@ class FanViewModel: ObservableObject {
     }
     private var pendingUserAction: (() -> Void)?
     private var modeMismatchCounts: [Int: Int] = [:]
-    /// For a while after Fan Control takes a fan from macOS, thermalmonitord can still
+    /// For a while after Fanner takes a fan from macOS, thermalmonitord can still
     /// switch it back to automatic, which stops it at these temperatures. Until then a
     /// single automatic reading of a fan meant to be manual sends the command again.
     private var takeoverDeadline = Date.distantPast
@@ -357,7 +357,7 @@ class FanViewModel: ObservableObject {
     
     // MARK: - Polling
 
-    private let smcQueue = DispatchQueue(label: "FanControl.smc", qos: .utility)
+    private let smcQueue = DispatchQueue(label: "Fanner.smc", qos: .utility)
     private let smc = SMC.shared
 
     func startPolling(readImmediately: Bool = true) {
@@ -705,7 +705,7 @@ class FanViewModel: ObservableObject {
         }
     }
 
-    static let controlLog = Logger(subsystem: "com.pair.FanControl", category: "control")
+    static let controlLog = Logger(subsystem: "us.myong.Fanner", category: "control")
 
     /// Profile ownership ends; the fans keep whatever mode they have.
     private func forgetRuleControl() {

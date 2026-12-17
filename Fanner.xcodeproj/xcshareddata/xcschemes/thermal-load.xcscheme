@@ -16,10 +16,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CA78FFCC85DA0B3A361AA0C6"
-               BuildableName = "FanControl.app"
-               BlueprintName = "FanControl"
-               ReferencedContainer = "container:FanControl.xcodeproj">
+               BlueprintIdentifier = "716CC41B1D862D38B1BD77F6"
+               BuildableName = "thermal-load"
+               BlueprintName = "thermal-load"
+               ReferencedContainer = "container:Fanner.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -29,29 +29,17 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
-      codeCoverageEnabled = "YES"
       onlyGenerateCoverageForSpecifiedTargets = "NO">
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CA78FFCC85DA0B3A361AA0C6"
-            BuildableName = "FanControl.app"
-            BlueprintName = "FanControl"
-            ReferencedContainer = "container:FanControl.xcodeproj">
+            BlueprintIdentifier = "716CC41B1D862D38B1BD77F6"
+            BuildableName = "thermal-load"
+            BlueprintName = "thermal-load"
+            ReferencedContainer = "container:Fanner.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "2270CF6DD4F85F59EB86367F"
-               BuildableName = "FanControlTests.xctest"
-               BlueprintName = "FanControlTests"
-               ReferencedContainer = "container:FanControl.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>
@@ -70,10 +58,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CA78FFCC85DA0B3A361AA0C6"
-            BuildableName = "FanControl.app"
-            BlueprintName = "FanControl"
-            ReferencedContainer = "container:FanControl.xcodeproj">
+            BlueprintIdentifier = "716CC41B1D862D38B1BD77F6"
+            BuildableName = "thermal-load"
+            BlueprintName = "thermal-load"
+            ReferencedContainer = "container:Fanner.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -89,10 +77,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CA78FFCC85DA0B3A361AA0C6"
-            BuildableName = "FanControl.app"
-            BlueprintName = "FanControl"
-            ReferencedContainer = "container:FanControl.xcodeproj">
+            BlueprintIdentifier = "716CC41B1D862D38B1BD77F6"
+            BuildableName = "thermal-load"
+            BlueprintName = "thermal-load"
+            ReferencedContainer = "container:Fanner.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>

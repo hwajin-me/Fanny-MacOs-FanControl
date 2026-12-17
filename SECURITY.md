@@ -1,21 +1,19 @@
-# Security Policy
+# Fanner security and privacy
 
-## Supported Versions
+## Report a problem
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Send a private report to the project maintainer. Include the app version and build, macOS version, Mac model, reproduction steps and observed behavior. Avoid public issues for sensitive details.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+Remove account identifiers, signing information, network names and coordinates from logs and screenshots. Do not attach the entire iCloud settings file. Optional sync stores readable settings in `iCloud Drive/Fan Control/Settings.json`.
 
-## Reporting a Vulnerability
+## Helper cleanup
 
-Use this section to tell people how to report a vulnerability.
+Local builds can install a privileged helper for fan writes. Choose **Reset All to Auto** and quit Fanner from the menu bar before cleanup. If reset fails, resolve it before removing the helper.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+To inspect installed Fanner helper versions, run
+
+```sh
+find /Library/PrivilegedHelperTools -maxdepth 1 -type f -name 'us.myong.Fanner.smc-helper.[0-9]*' -print
+```
+
+An administrator can remove the exact Fanner files identified above after verifying ownership and the versioned filename. Leave other apps’ helpers in place. Removing the helper disables fan writes until authorization succeeds again.

@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppUpdate {
-    static let repository = "hwajin-me/Fanny-MacOs-FanControl"
+    static let repository = "hwajin-me/fanner"
     static let latestReleaseURL = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
 
     static func isNewer(_ candidate: String, than current: String) -> Bool {

@@ -1,6 +1,6 @@
 # Localization
 
-Fan Control uses the standard macOS bundle localization mechanism. At launch,
+Fanner uses the standard macOS bundle localization mechanism. At launch,
 macOS selects the best matching language from the user's system language order
 or the per-application language selected in **System Settings → General →
 Language & Region**. No network service, account, or third-party runtime is
@@ -17,8 +17,8 @@ used.
 | Simplified Chinese | `Localization/zh-Hans.lproj` |
 | Korean | `Localization/ko.lproj` |
 
-Every directory contains `Localizable.strings`. The build script copies these
-directories into `Fan Control.app/Contents/Resources`, where macOS discovers
+Every directory contains `Localizable.strings`. The Fanner target includes these
+directories in `Fanner.app/Contents/Resources`, where macOS discovers
 them through the bundle's standard `CFBundleLocalizations` metadata.
 
 Machine translation: the profile, fan curve, menu bar and update strings added

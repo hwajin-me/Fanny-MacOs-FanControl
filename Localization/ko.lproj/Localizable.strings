@@ -10,7 +10,7 @@
 "Cooling hysteresis" = "냉각 히스테리시스";
 "CPU" = "CPU";
 "Failed to compile authorization script." = "승인 스크립트를 컴파일하지 못했습니다.";
-"Fan Control" = "팬 제어";
+"Fanner" = "Fanner";
 "Fan response" = "팬 응답";
 "Fan target" = "팬 목표";
 "GPU" = "GPU";
@@ -112,8 +112,8 @@
 "Enable rule" = "규칙 활성화";
 "Fall command rate" = "하강 명령 속도";
 "Fan" = "팬";
-"Fan Control is up to date." = "Fan Control이 최신 버전입니다.";
-"Fan Control restarts." = "Fan Control이 재시작됩니다.";
+"Fanner is up to date." = "Fanner가 최신 버전입니다.";
+"Fanner restarts." = "Fanner가 재시작됩니다.";
 "Fan control" = "팬 제어";
 "Fan curve" = "팬 곡선";
 "Fan speed" = "팬 속도";
@@ -125,9 +125,9 @@
 "Format" = "형식";
 "From" = "시작";
 "Green" = "녹색";
-"Hides the Dock icon. Fan Control stays available in the menu bar." = "Dock 아이콘을 가립니다. Fan Control은 메뉴 막대에서 계속 사용할 수 있습니다.";
+"Hides the Dock icon. Fanner stays available in the menu bar." = "Dock 아이콘을 가립니다. Fanner는 메뉴 막대에서 계속 사용할 수 있습니다.";
 "Keep fan speeds when quitting" = "종료할 때 팬 속도 유지";
-"Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "수동 또는 프로필로 제어 중인 팬은 종료 후에도 Fan Control이 다시 시작되거나 macOS가 제어를 되찾을 때까지(예: 재시동 후) 속도를 유지합니다. 끄면 macOS가 바로 제어를 넘겨받아 팬이 잠시 멈출 수 있습니다.";
+"Fans set to Manual or by a profile keep their speed after quitting, until Fanner starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "수동 또는 프로필로 제어 중인 팬은 종료 후에도 Fanner가 다시 시작되거나 macOS가 제어를 되찾을 때까지(예: 재시동 후) 속도를 유지합니다. 끄면 macOS가 바로 제어를 넘겨받아 팬이 잠시 멈출 수 있습니다.";
 "Highest speed wins" = "가장 높은 속도가 우선";
 "Icon" = "아이콘";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "아무것도 선택하지 않으면 메뉴에 계속 접근할 수 있도록 팬 아이콘이 표시됩니다.";
@@ -181,7 +181,7 @@
 "Teal" = "청록색";
 "Temperature range" = "온도 범위";
 "Temperatures" = "온도";
-"The disk image does not contain Fan Control.app." = "디스크 이미지에 Fan Control.app이(가) 없습니다.";
+"The disk image does not contain Fanner.app." = "디스크 이미지에 Fanner.app이(가) 없습니다.";
 "The downloaded app is not newer than this version." = "다운로드한 앱이 현재 버전보다 새롭지 않습니다.";
 "The fan spins and the dot blinks faster as fan speed rises. Both rest while the fans are stopped." = "팬 속도가 높을수록 팬은 더 빠르게 돌고 점은 더 빠르게 깜박입니다. 팬이 멈추면 둘 다 멈춥니다.";
 "The first enabled profile whose conditions are met controls the fans." = "조건이 충족된 첫 번째 활성화된 프로필이 팬을 제어합니다.";
@@ -215,7 +215,7 @@
 "Cancel" = "취소";
 "iCloud Drive is turned off on this Mac." = "이 Mac에서 iCloud Drive가 꺼져 있습니다.";
 "The settings in iCloud Drive could not be read." = "iCloud Drive의 설정을 읽을 수 없습니다.";
-"Another Mac uses a newer version. Update Fan Control on this Mac." = "다른 Mac에서 더 최신 버전을 사용합니다. 이 Mac의 Fan Control을 업데이트하세요.";
+"Another Mac uses a newer version. Update Fanner on this Mac." = "다른 Mac에서 더 최신 버전을 사용합니다. 이 Mac의 Fanner를 업데이트하세요.";
 "Quiet" = "저소음";
 "Balanced" = "균형";
 "Performance" = "성능";

@@ -170,7 +170,7 @@ struct MenuBarOptions: Equatable {
         if showsBattery { appendTemperature("BAT", .battery) }
 
         if parts.isEmpty {
-            return showsSpeed ? L10n.text("Fan Control") : nil
+            return showsSpeed ? L10n.text("Fanner") : nil
         }
         return parts.joined(separator: "  ")
     }
@@ -402,7 +402,7 @@ enum MenuBarIconRenderer {
             return true
         }
         image.isTemplate = color == nil
-        image.accessibilityDescription = L10n.text("Fan Control")
+        image.accessibilityDescription = L10n.text("Fanner")
         return image
     }
 }

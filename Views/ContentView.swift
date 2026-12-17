@@ -310,11 +310,11 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $viewModel.runInAccessoryMode) {
                     Text("Run in accessory mode")
-                    Text("Hides the Dock icon. Fan Control stays available in the menu bar.")
+                    Text("Hides the Dock icon. Fanner stays available in the menu bar.")
                 }
                 Toggle(isOn: $keepsFanSpeedsOnQuit) {
                     Text("Keep fan speeds when quitting")
-                    Text("Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while.")
+                    Text("Fans set to Manual or by a profile keep their speed after quitting, until Fanner starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while.")
                 }
             }
             CloudSyncSection()

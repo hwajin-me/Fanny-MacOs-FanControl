@@ -29,14 +29,14 @@ struct UpdateSection: View {
         case .idle: EmptyView()
         case .checking: progress("Checking for updates…")
         case .upToDate:
-            Text("Fan Control is up to date.")
+            Text("Fanner is up to date.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         case .available(let release):
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.format("Version %@ is available.", release.tagName))
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Fan Control restarts.")
+                Text("Fanner restarts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

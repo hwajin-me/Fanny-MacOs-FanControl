@@ -1,6 +1,6 @@
 # Thermal Load
 
-This local macOS tool creates a controlled, bounded CPU and Metal GPU workload for tuning Fan Control's automatic-response settings.
+This local macOS tool creates a controlled, bounded CPU and Metal GPU workload for tuning Fanner's automatic-response settings.
 
 ## Build
 
@@ -31,4 +31,4 @@ Each step is `seconds:cpu:gpu`:
 ./thermal-load --plan "30:15:0,60:60:0,60:65:45,90:15:0"
 ```
 
-Keep Fan Control visible during the test. A useful initial configuration is a 1-second ramp-up and a 10-second ramp-down; observe whether the RPM changes are stable at the transitions between the CPU and CPU+GPU steps.
+Keep Fanner visible during the test. A useful initial configuration is a 1-second ramp-up and a 10-second ramp-down; observe whether the RPM changes are stable at the transitions between the CPU and CPU+GPU steps.

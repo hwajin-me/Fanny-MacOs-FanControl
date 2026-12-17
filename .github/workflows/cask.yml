@@ -30,18 +30,18 @@ jobs:
       - name: Check the DMG
         run: |
           set -euo pipefail
-          gh release download "$TAG" --pattern Fan.Control.dmg
-          xcrun stapler validate Fan.Control.dmg
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" Fan.Control.dmg
-          xcrun stapler validate "$RUNNER_TEMP/dmg/Fan Control.app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/dmg/Fan Control.app"
+          gh release download "$TAG" --pattern Fanner.dmg
+          xcrun stapler validate Fanner.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" Fanner.dmg
+          xcrun stapler validate "$RUNNER_TEMP/dmg/Fanner.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/dmg/Fanner.app"
           hdiutil detach "$RUNNER_TEMP/dmg"
       - name: Update the cask
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          scripts/update-cask.sh "$version" "$(shasum -a 256 Fan.Control.dmg | awk '{print $1}')"
+          scripts/update-cask.sh "$version" "$(shasum -a 256 Fanner.dmg | awk '{print $1}')"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/fanny-fan-control.rb
+          git add Casks/fanner.rb
           git diff --cached --quiet || { git commit -m "Update Homebrew cask to $version"; git push origin main; }

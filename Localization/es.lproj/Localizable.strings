@@ -9,7 +9,7 @@
 "Cooling hysteresis" = "Histéresis de refrigeración";
 "CPU" = "CPU";
 "Failed to compile authorization script." = "No se pudo preparar el script de autorización.";
-"Fan Control" = "Control de ventiladores";
+"Fanner" = "Fanner";
 "Fan response" = "Respuesta de los ventiladores";
 "Fan target" = "Objetivo del ventilador";
 "GPU" = "GPU";
@@ -111,8 +111,8 @@
 "Enable rule" = "Activar regla";
 "Fall command rate" = "Velocidad de bajada del objetivo";
 "Fan" = "Ventilador";
-"Fan Control is up to date." = "Fan Control está actualizado.";
-"Fan Control restarts." = "Fan Control se reinicia.";
+"Fanner is up to date." = "Fanner está actualizado.";
+"Fanner restarts." = "Fanner se reinicia.";
 "Fan control" = "Control de ventiladores";
 "Fan curve" = "Curva de ventilador";
 "Fan speed" = "Velocidad del ventilador";
@@ -124,9 +124,9 @@
 "Format" = "Formato";
 "From" = "Desde";
 "Green" = "Verde";
-"Hides the Dock icon. Fan Control stays available in the menu bar." = "Oculta el icono del Dock. Fan Control sigue disponible en la barra de menús.";
+"Hides the Dock icon. Fanner stays available in the menu bar." = "Oculta el icono del Dock. Fanner sigue disponible en la barra de menús.";
 "Keep fan speeds when quitting" = "Mantener la velocidad de los ventiladores al salir";
-"Fans set to Manual or by a profile keep their speed after quitting, until Fan Control starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "Los ventiladores en modo manual o controlados por un perfil mantienen su velocidad al salir, hasta que Fan Control vuelva a abrirse o macOS los recupere, por ejemplo tras reiniciar. Si no, macOS toma el control en el acto y puede detenerlos un tiempo.";
+"Fans set to Manual or by a profile keep their speed after quitting, until Fanner starts again or macOS takes them back, for example after a restart. Otherwise macOS takes over at once, which can stop them for a while." = "Los ventiladores en modo manual o controlados por un perfil mantienen su velocidad al salir, hasta que Fanner vuelva a abrirse o macOS los recupere, por ejemplo tras reiniciar. Si no, macOS toma el control en el acto y puede detenerlos un tiempo.";
 "Highest speed wins" = "Gana la velocidad más alta";
 "Icon" = "Icono";
 "If nothing is selected, the fan icon is shown so that the menu stays reachable." = "Si no se selecciona nada, se muestra el icono de ventilador para que el menú siga siendo accesible.";
@@ -180,7 +180,7 @@
 "Teal" = "Turquesa";
 "Temperature range" = "Intervalo de temperatura";
 "Temperatures" = "Temperaturas";
-"The disk image does not contain Fan Control.app." = "La imagen de disco no contiene Fan Control.app.";
+"The disk image does not contain Fanner.app." = "La imagen de disco no contiene Fanner.app.";
 "The downloaded app is not newer than this version." = "La app descargada no es más reciente que esta versión.";
 "The fan spins and the dot blinks faster as fan speed rises. Both rest while the fans are stopped." = "El ventilador gira y el punto parpadea más rápido a medida que sube la velocidad. Ambos se detienen cuando los ventiladores están parados.";
 "The first enabled profile whose conditions are met controls the fans." = "El primer perfil activado cuyas condiciones se cumplen controla los ventiladores.";
@@ -214,7 +214,7 @@
 "Cancel" = "Cancelar";
 "iCloud Drive is turned off on this Mac." = "iCloud Drive está desactivado en este Mac.";
 "The settings in iCloud Drive could not be read." = "No se pudieron leer los ajustes de iCloud Drive.";
-"Another Mac uses a newer version. Update Fan Control on this Mac." = "Otro Mac usa una versión más reciente. Actualiza Fan Control en este Mac.";
+"Another Mac uses a newer version. Update Fanner on this Mac." = "Otro Mac usa una versión más reciente. Actualiza Fanner en este Mac.";
 "Quiet" = "Silencioso";
 "Balanced" = "Equilibrado";
 "Performance" = "Rendimiento";

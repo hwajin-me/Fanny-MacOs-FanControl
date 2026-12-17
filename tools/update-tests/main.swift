@@ -19,6 +19,20 @@ check(release.dmgAsset?.name == "Fanner.dmg" && release.dmgAsset?.sha256 == Stri
 check(AppUpdate.isNewer("v2.10.1", than: "2.9"), "numeric version ordering")
 check(!AppUpdate.isNewer("2.1", than: "2.1.0") && AppUpdate.isNewer("2.1.1", than: "2.1"), "missing parts are zero")
 check(!AppUpdate.isNewer("2.1-beta", than: "2.0") && !AppUpdate.isNewer("2.1", than: "invalid"), "unparsable never newer")
+let cask = """
+cask "fanner" do
+  version "2.10.1"
+  sha256 "\(String(repeating: "a", count: 64))"
+end
+"""
+check(AppUpdate.caskRelease(Data(cask.utf8))?.tagName == "v2.10.1", "cask version")
+let fallback = AppUpdate.caskRelease(Data(cask.utf8))
+check(fallback?.dmgAsset?.sha256 != nil, "cask release with validated checksum")
+check(fallback?.dmgAsset?.downloadURL.lastPathComponent == "Fanner.dmg", "fixed Fanner asset")
+for bad in [cask.replacingOccurrences(of: "sha256 \"", with: "sha256 \"!"),
+            cask.replacingOccurrences(of: "version \"", with: "version \"../"), cask + "\n" + cask] {
+    check(AppUpdate.caskRelease(Data(bad.utf8)) == nil, "reject malformed cask metadata")
+}
 let good = release.dmgAsset!.downloadURL
 check(AppUpdate.isTrustedDownloadURL(good), "release download URL")
 for invalid in ["http://github.com/hwajin-me/fanner/releases/download/v2/file.dmg", "https://github.com.evil.test/hwajin-me/fanner/releases/download/v2/file.dmg", "https://github.com/hwajin-me/fanner/releases/download/v2/../file.dmg", "https://github.com/hwajin-me/fanner/releases/download/v2%2ffile.dmg", "https://github.com/other/repo/releases/download/v2/file.dmg", "https://user@github.com/hwajin-me/fanner/releases/download/v2/file.dmg", "https://github.com:443/hwajin-me/fanner/releases/download/v2/file.dmg", "https://github.com/hwajin-me/fanner/releases/download/v2/file.dmg?query=1", "https://github.com/hwajin-me/fanner/releases/download/v2/file.dmg#fragment"] {
